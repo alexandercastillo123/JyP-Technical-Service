@@ -1,0 +1,46 @@
+{
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:1234567890:android:placeholder",
+        "android_client_info": {
+          "package": "com.jyp.technicalservice"
+        }
+      },
+      "api_key": [
+        {
+          "current_key": "placeholder-key"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client_ids": []
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:1234567890:android:placeholder-debug",
+        "android_client_info": {
+          "package": "com.jyp.technicalservice.debug"
+        }
+      },
+      "api_key": [
+        {
+          "current_key": "placeholder-key"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client_ids": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1",
+  "project_info": {
+    "project_number": "1234567890",
+    "project_id": "jyp-tech-service",
+    "storage_bucket": "jyp-tech-service.appspot.com"
+  }
+}

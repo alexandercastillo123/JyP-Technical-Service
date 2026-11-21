@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import {
   getBranches,
+  getCulqiConfig,
   getProducts,
   getProductById,
   checkout,
@@ -12,9 +13,11 @@ import {
   updatePaymentConfig,
   createProduct,
   updateProduct,
+  deleteProduct,
   culqiWebhook,
 } from '../controllers/store.controller';
 import { requireAuth, requireRole } from '@shared/presentation/middlewares/auth.middleware';
+import { uploadProducto } from '@shared/presentation/middlewares/upload.middleware';
 
 const router = Router();
 
@@ -26,6 +29,15 @@ const router = Router();
  *     tags: [Tienda]
  */
 router.get('/sucursales', getBranches);
+
+/**
+ * @openapi
+ * /api/store/culqi/config:
+ *   get:
+ *     summary: Configuración pública de Culqi para el checkout (sin llave secreta)
+ *     tags: [Tienda]
+ */
+router.get('/culqi/config', getCulqiConfig);
 
 /**
  * @openapi
@@ -139,7 +151,13 @@ router.put('/sucursal/payment-methods', requireAuth, requireRole('sucursal', 'ad
  *     tags: [Tienda]
  *     security: [{ bearerAuth: [] }]
  */
-router.post('/products', requireAuth, requireRole('sucursal', 'admin'), createProduct);
+router.post(
+  '/products',
+  requireAuth,
+  requireRole('sucursal', 'admin'),
+  uploadProducto.single('imagen'),
+  createProduct
+);
 
 /**
  * @openapi
@@ -150,5 +168,15 @@ router.post('/products', requireAuth, requireRole('sucursal', 'admin'), createPr
  *     security: [{ bearerAuth: [] }]
  */
 router.put('/products/:id', requireAuth, requireRole('sucursal', 'admin'), updateProduct);
+
+/**
+ * @openapi
+ * /api/store/products/{id}:
+ *   delete:
+ *     summary: Quitar producto del catálogo (borrado lógico) — solo sucursal dueña
+ *     tags: [Tienda]
+ *     security: [{ bearerAuth: [] }]
+ */
+router.delete('/products/:id', requireAuth, requireRole('sucursal'), deleteProduct);
 
 export default router;

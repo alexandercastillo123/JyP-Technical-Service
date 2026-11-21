@@ -1,5 +1,6 @@
 import { Request, Response } from 'express';
 import { ZodError } from 'zod';
+import { env } from '@config/env';
 import { asyncHandler } from '@shared/presentation/middlewares/async.handler';
 import { AuthenticatedRequest } from '@shared/presentation/middlewares/auth.middleware';
 import { StoreRepository } from '../../infrastructure/repositories/store.repository';
@@ -14,9 +15,11 @@ import {
   cancelOrderSchema,
   updateOrderStatusSchema,
   paymentConfigSchema,
+  createProductSchema,
 } from '../../application/dtos/store.dto';
 import { CulqiService, CULQI_SIGNATURE_HEADER } from '@shared/infrastructure/culqi.service';
 import { BadRequestError, ForbiddenError } from '@shared/domain/errors/http.error';
+import { fileUrl } from '@shared/presentation/middlewares/upload.middleware';
 
 const storeRepository = new StoreRepository();
 
@@ -35,6 +38,28 @@ function parseWith<T>(schema: { parse: (data: unknown) => T }, data: unknown): T
 export const getBranches = asyncHandler(async (_req: Request, res: Response) => {
   const sucursales = await new GetBranchesUseCase(storeRepository).execute();
   res.json({ sucursales });
+});
+
+/**
+ * Configuración pública de Culqi para el checkout web. Nunca devuelve la llave
+ * secreta: solo la llave pública (de la sucursal o, en su defecto, del `.env`).
+ */
+export const getCulqiConfig = asyncHandler(async (req: Request, res: Response) => {
+  const sucursalId = Number(req.query.sucursal_id);
+  const sucursal = Number.isInteger(sucursalId) && sucursalId > 0
+    ? await storeRepository.getCulqiConfig(sucursalId)
+    : null;
+
+  const publicKey = sucursal?.culqi_public_key || env.CULQI_PUBLIC_KEY || null;
+  res.json({
+    culqi_public_key: publicKey,
+    culqi_habilitado: Boolean(sucursal?.culqi_habilitado ?? publicKey),
+    acepta_culqi_online: Boolean(sucursal?.acepta_culqi_online ?? true),
+    acepta_culqi_qr: Boolean(sucursal?.culqi_habilitado ?? publicKey),
+    acepta_contraentrega: Boolean(sucursal?.acepta_contraentrega ?? true),
+    qr_url: sucursal?.qr_url ?? null,
+    modo: CulqiService.estaConfigurado() ? 'real' : 'simulado',
+  });
 });
 
 export const getProducts = asyncHandler(async (req: Request, res: Response) => {
@@ -143,17 +168,47 @@ export const updatePaymentConfig = asyncHandler(async (req: AuthenticatedRequest
   res.json({ message: 'Configuración de pagos actualizada.', sucursal });
 });
 
-export const createProduct = asyncHandler(async (req: AuthenticatedRequest, res: Response) => {  const producto = await storeRepository.createProduct(req.user!.id, req.body);
+export const createProduct = asyncHandler(async (req: AuthenticatedRequest, res: Response) => {
+  const dto = parseWith(createProductSchema, req.body ?? {});
+  const archivo = req.file as Express.Multer.File | undefined;
+  const imagenUrl = archivo ? fileUrl('productos', archivo.filename) : dto.imagen_url;
+  if (!imagenUrl) {
+    throw new BadRequestError('La imagen del producto es obligatoria.');
+  }
+  if (req.user!.rol === 'admin' && !dto.sucursal_id) {
+    throw new BadRequestError('Indica sucursal_id para crear un producto como administrador.');
+  }
+
+  const producto = await storeRepository.createProduct(req.user!.id, {
+    ...dto,
+    imagen_url: imagenUrl,
+    sucursal_id: req.user!.rol === 'admin' ? dto.sucursal_id : undefined,
+  });
   res.status(201).json({ message: 'Producto creado en el catálogo.', producto });
 });
 
 export const updateProduct = asyncHandler(async (req: AuthenticatedRequest, res: Response) => {
+  const body = req.body ?? {};
+  const sucursalId = req.user!.rol === 'admin' ? Number(body.sucursal_id) : undefined;
+  if (req.user!.rol === 'admin' && (!Number.isInteger(sucursalId) || sucursalId! <= 0)) {
+    throw new BadRequestError('Indica sucursal_id para actualizar un producto como administrador.');
+  }
   const producto = await storeRepository.updateProduct(
     req.user!.id,
     Number(req.params.id),
-    req.body
+    { ...body, ...(sucursalId ? { sucursal_id: sucursalId } : {}) }
   );
   res.json({ message: 'Producto actualizado.', producto });
+});
+
+/** Quitar producto del catálogo (borrado lógico). Solo la sucursal dueña. */
+export const deleteProduct = asyncHandler(async (req: AuthenticatedRequest, res: Response) => {
+  const productoId = Number(req.params.id);
+  if (!Number.isInteger(productoId) || productoId <= 0) {
+    throw new BadRequestError('ID de producto inválido.');
+  }
+  const producto = await storeRepository.deleteProduct(req.user!.id, productoId);
+  res.json({ message: 'Producto quitado del catálogo.', producto });
 });
 
 /**

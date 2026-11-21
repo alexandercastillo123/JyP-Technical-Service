@@ -189,10 +189,10 @@ export function mapBranch(j: any): Branch {
       ? {
           culqiPublicKey: j?.culqi_public_key ?? undefined,
           culqiMerchantCode: j?.culqi_merchant_code ?? undefined,
-          culqiEnabled: j?.culqi_habilitado === 1,
-          acceptCard: j?.acepta_culqi_online === 1,
-          acceptYapePlin: j?.acepta_culqi_online === 1,
-          acceptCash: j?.acepta_contraentrega === 1,
+          culqiEnabled: j?.culqi_habilitado === 1 || j?.culqi_habilitado === true,
+          acceptCard: j?.acepta_culqi_online === 1 || j?.acepta_culqi_online === true,
+          acceptYapePlin: j?.acepta_culqi_online === 1 || j?.acepta_culqi_online === true,
+          acceptCash: j?.acepta_contraentrega === 1 || j?.acepta_contraentrega === true,
           qrCodeUrl: j?.qr_url ?? undefined,
           deliveryBaseFee: num(j?.costo_envio_base, 0),
         }
@@ -225,6 +225,8 @@ export function mapStatus(estado: unknown): ServiceStatus {
       return 'assigned';
     case 'EN_CAMINO':
       return 'on_the_way';
+    case 'EN_PUNTO':
+      return 'on_site';
     case 'EN_DIAGNOSTICO':
       return 'in_diagnosis';
     case 'EN_PROGRESO':
@@ -246,6 +248,7 @@ export function statusToBackend(status: ServiceStatus): string {
     offersReceived: 'OFERTADO',
     assigned: 'ASIGNADO',
     on_the_way: 'EN_CAMINO',
+    on_site: 'EN_PUNTO',
     in_diagnosis: 'EN_DIAGNOSTICO',
     in_progress: 'EN_PROGRESO',
     confirmed: 'CONFIRMADO',
@@ -388,6 +391,8 @@ export function mapProduct(j: any): Product {
 
 export function mapOrderStatus(estado: unknown): OrderStatus {
   switch (str(estado)) {
+    case 'PENDIENTE_PAGO':
+      return 'awaiting_payment';
     case 'PAGADO':
       return 'pending';
     case 'EN_PREPARACION':
@@ -408,6 +413,7 @@ export function mapOrderStatus(estado: unknown): OrderStatus {
 
 export function orderStatusToBackend(status: OrderStatus): string {
   const map: Record<OrderStatus, string> = {
+    awaiting_payment: 'PENDIENTE_PAGO',
     pending: 'PAGADO',
     preparing: 'EN_PREPARACION',
     ready_for_pickup: 'LISTO_PARA_RECOJO',
@@ -452,6 +458,8 @@ export function mapOrder(j: any): Order {
         : j?.metodo_pago === 'CULQI_QR'
           ? 'yape'
           : 'cash',
+    qrData: j?.qr_data ?? undefined,
+    culqiStatus: j?.culqi_status ?? undefined,
     createdAt: str(j?.creado_en, new Date().toISOString()),
   };
 }

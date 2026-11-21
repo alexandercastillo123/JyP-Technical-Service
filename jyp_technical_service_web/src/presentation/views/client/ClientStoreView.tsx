@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import {
   Store,
   ShoppingCart,
@@ -19,9 +19,14 @@ import {
   AlertCircle,
   Info,
   ChevronRight,
+  CreditCard,
+  QrCode,
+  Banknote,
 } from 'lucide-react';
-import { Product, CartItem, Order, Branch, ProductCategory, UserEntity } from '../../../domain/types';
+import { Product, CartItem, Order, Branch, ProductCategory, UserEntity, CheckoutResult } from '../../../domain/types';
 import { ProductCard } from '../../components/ProductCard';
+import { CulqiPaymentModal } from '../../components/CulqiPaymentModal';
+import { mockDb } from '../../../data/mock/mockDatabase';
 import { PLACEHOLDER_IMAGE } from '../../constants';
 
 interface ClientStoreViewProps {
@@ -30,8 +35,9 @@ interface ClientStoreViewProps {
   currentUser: UserEntity;
   cart: CartItem[];
   onUpdateCart: (cart: CartItem[]) => void;
-  /** Devuelve el número de orden generado por el backend, o null si falla. */
-  onCheckoutOrder: (order: Omit<Order, 'id' | 'orderNumber' | 'createdAt'>) => Promise<string | null>;
+  /** Devuelve el resultado real del checkout del backend, o null si falla. */
+  onCheckoutOrder: (order: Omit<Order, 'id' | 'orderNumber' | 'createdAt'>) => Promise<CheckoutResult | null>;
+  onRefreshOrder: (orderId: string) => Promise<Order>;
   onBackToBranches: () => void;
   allBranchCarts?: Record<string, CartItem[]>;
   branches?: Branch[];
@@ -46,6 +52,7 @@ export const ClientStoreView: React.FC<ClientStoreViewProps> = ({
   cart,
   onUpdateCart,
   onCheckoutOrder,
+  onRefreshOrder,
   onBackToBranches,
   allBranchCarts = {},
   branches = [],
@@ -59,6 +66,48 @@ export const ClientStoreView: React.FC<ClientStoreViewProps> = ({
   const [placingOrder, setPlacingOrder] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
+  const [paymentMethod, setPaymentMethod] = useState<'card' | 'yape' | 'cash'>('card');
+  const [modalAbierta, setModalAbierta] = useState(false);
+  const [culqiConfig, setCulqiConfig] = useState<{
+    publicKey: string | null;
+    acceptCard: boolean;
+    acceptQr: boolean;
+    acceptCash: boolean;
+    modo: 'real' | 'simulado';
+  } | null>(null);
+  const [ordenQr, setOrdenQr] = useState<CheckoutResult | null>(null);
+
+  useEffect(() => {
+    let activo = true;
+    void mockDb.getCulqiConfig(branch.id).then((cfg) => {
+      if (!activo) return;
+      setCulqiConfig({
+        publicKey: cfg.culqiPublicKey,
+        acceptCard: cfg.acceptCard,
+        acceptQr: cfg.acceptQr,
+        acceptCash: cfg.acceptCash,
+        modo: cfg.modo,
+      });
+      if (!cfg.acceptCard && cfg.acceptQr) setPaymentMethod('yape');
+      else if (!cfg.acceptCard && !cfg.acceptQr && cfg.acceptCash) setPaymentMethod('cash');
+    }).catch(() => {
+      // Sin configuración: se mantiene el estado por defecto (tarjeta).
+    });
+    return () => { activo = false; };
+  }, [branch.id]);
+
+  // Sondeo del pago QR: Culqi confirma vía webhook y el backend actualiza el pedido.
+  useEffect(() => {
+    if (!ordenQr || ordenQr.status !== 'awaiting_payment') return;
+    const timer = window.setInterval(() => {
+      void onRefreshOrder(ordenQr.orderId).then((actualizada) => {
+        if (actualizada.status !== 'awaiting_payment') {
+          setOrdenQr({ ...ordenQr, status: actualizada.status, qrData: actualizada.qrData ?? ordenQr.qrData });
+        }
+      }).catch(() => { /* reintento en el siguiente tick */ });
+    }, 4000);
+    return () => window.clearInterval(timer);
+  }, [ordenQr, onRefreshOrder]);
 
   // Filter products by search and category
   const filteredProducts = useMemo(() => {
@@ -117,15 +166,16 @@ export const ClientStoreView: React.FC<ClientStoreViewProps> = ({
     deliveryType === 'delivery_express' && cart.length > 0
       ? (branch.paymentConfig?.deliveryBaseFee ?? 0)
       : 0.0;
-  const tax = subtotal * 0.18;
-  const total = subtotal + tax + deliveryFee;
+  // En Perú el precio de venta ya incluye el IGV; el backend cobra
+  // subtotal + envío. El IGV se muestra solo como información.
+  const tax = subtotal - subtotal / 1.18;
+  const total = subtotal + deliveryFee;
 
-  const handleCheckout = async () => {
-    if (cart.length === 0 || placingOrder) return;
+  const finalizarCheckout = async (culqiToken?: string) => {
     setCheckoutError('');
     setPlacingOrder(true);
     try {
-      const orderNumber = await onCheckoutOrder({
+      const resultado = await onCheckoutOrder({
         clientId: currentUser.id,
         clientName: currentUser.fullName,
         clientPhone: currentUser.phone,
@@ -145,19 +195,32 @@ export const ClientStoreView: React.FC<ClientStoreViewProps> = ({
         total,
         deliveryType,
         deliveryAddress: currentUser.address || 'Dirección por confirmar con la sucursal',
-        status: 'pending',
-        paymentMethod: 'yape',
+        status: 'awaiting_payment',
+        paymentMethod,
+        culqiToken,
       });
-      if (!orderNumber) {
-        setCheckoutError('No se pudo registrar la orden. Inténtalo de nuevo o contacta a la sucursal.');
+      if (!resultado) {
+        setCheckoutError('No se pudo registrar la orden. Revisa los datos de pago o contacta a la sucursal.');
         return;
       }
       onUpdateCart([]);
-      setLastPlacedOrderNumber(orderNumber);
+      setLastPlacedOrderNumber(resultado.orderNumber);
+      if (resultado.status === 'awaiting_payment') setOrdenQr(resultado);
       setOrderCompleted(true);
     } finally {
       setPlacingOrder(false);
     }
+  };
+
+  const handleCheckout = () => {
+    if (cart.length === 0 || placingOrder) return;
+    if (paymentMethod === 'card') setModalAbierta(true);
+    else void finalizarCheckout();
+  };
+
+  const handleTokenCulqi = (token: string) => {
+    setModalAbierta(false);
+    void finalizarCheckout(token);
   };
 
   // Find other branches that have items in cart
@@ -211,7 +274,11 @@ export const ClientStoreView: React.FC<ClientStoreViewProps> = ({
           <CheckCircle size={36} color="#00d084" />
         </div>
 
-        <h2 style={{ fontSize: '22px', fontWeight: 800 }}>¡Pedido Confirmado con Culqi!</h2>
+        <h2 style={{ fontSize: '22px', fontWeight: 800 }}>
+          {ordenQr && ordenQr.status === 'awaiting_payment'
+            ? '¡Escanea el QR para pagar!'
+            : '¡Pedido Confirmado con Culqi!'}
+        </h2>
         <div
           style={{
             display: 'inline-block',
@@ -253,15 +320,60 @@ export const ClientStoreView: React.FC<ClientStoreViewProps> = ({
           </div>
           <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '6px' }}>
             <span style={{ color: 'var(--text-secondary)' }}>Método de pago:</span>
-            <span style={{ color: '#00d084', fontWeight: 700 }}>Culqi (Yape / Tarjeta Aprobada)</span>
+            <span style={{ color: '#00d084', fontWeight: 700 }}>
+              {paymentMethod === 'card'
+                ? 'Tarjeta Culqi'
+                : paymentMethod === 'yape'
+                  ? 'QR Culqi'
+                  : 'Contraentrega en efectivo'}
+            </span>
           </div>
           <div style={{ display: 'flex', justifyContent: 'space-between', paddingTop: '6px', borderTop: '1px solid var(--border-color)' }}>
-            <span style={{ fontWeight: 700 }}>Monto total pagado:</span>
+            <span style={{ fontWeight: 700 }}>Monto total:</span>
             <span style={{ fontFamily: 'var(--font-mono)', fontWeight: 800, color: 'var(--primary)', fontSize: '14px' }}>
               S/. {total.toFixed(2)}
             </span>
           </div>
         </div>
+
+        {ordenQr && ordenQr.status === 'awaiting_payment' && (
+          <div
+            style={{
+              background: 'var(--bg-surface-2)',
+              border: '1px dashed var(--primary)',
+              borderRadius: '10px',
+              padding: '18px',
+              margin: '0 0 20px',
+            }}
+          >
+            <div style={{ fontWeight: 700, fontSize: '13px', marginBottom: '10px' }}>
+              Paga con tu app bancaria o Yape/Plin escaneando este QR
+            </div>
+            {ordenQr.qrData ? (
+              /^(https?:\/\/|data:image\/)/i.test(ordenQr.qrData) ? (
+                <img
+                  src={ordenQr.qrData}
+                  alt="QR de pago Culqi"
+                  style={{ width: '200px', height: '200px', objectFit: 'contain', background: '#fff', padding: '8px' }}
+                />
+              ) : (
+                <code style={{ fontSize: '11px', wordBreak: 'break-all' }}>{ordenQr.qrData}</code>
+              )
+            ) : (
+              <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
+                El código QR se generó correctamente. Consúltalo en «Mis Pedidos».
+              </div>
+            )}
+            <div style={{ fontSize: '11px', color: 'var(--text-muted)', marginTop: '10px' }}>
+              Verificando pago automáticamente… El pedido se activará cuando Culqi confirme la transacción.
+            </div>
+          </div>
+        )}
+        {ordenQr && ordenQr.status !== 'awaiting_payment' && (
+          <div style={{ color: '#00d084', fontWeight: 700, fontSize: '13px', marginBottom: '16px' }}>
+            Pago confirmado. Tu pedido ya está en preparación.
+          </div>
+        )}
 
         <div style={{ display: 'flex', gap: '12px', justifyContent: 'center', flexWrap: 'wrap' }}>
           <button
@@ -655,6 +767,47 @@ export const ClientStoreView: React.FC<ClientStoreViewProps> = ({
                 </div>
               </div>
 
+              {/* PAYMENT METHOD SELECTOR */}
+              <div style={{ marginTop: '4px' }}>
+                <div style={{ fontSize: '10px', color: 'var(--text-muted)', marginBottom: '5px', textTransform: 'uppercase', fontWeight: 700 }}>
+                  Método de Pago:
+                </div>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '6px' }}>
+                  <button
+                    type="button"
+                    className={`btn btn-sm ${paymentMethod === 'card' ? 'btn-primary' : 'btn-secondary'}`}
+                    onClick={() => setPaymentMethod('card')}
+                    disabled={culqiConfig?.acceptCard === false}
+                    style={{ fontSize: '11px', padding: '6px' }}
+                  >
+                    <CreditCard size={12} /> Tarjeta
+                  </button>
+                  <button
+                    type="button"
+                    className={`btn btn-sm ${paymentMethod === 'yape' ? 'btn-primary' : 'btn-secondary'}`}
+                    onClick={() => setPaymentMethod('yape')}
+                    disabled={culqiConfig?.acceptQr === false}
+                    style={{ fontSize: '11px', padding: '6px' }}
+                  >
+                    <QrCode size={12} /> QR Culqi
+                  </button>
+                  <button
+                    type="button"
+                    className={`btn btn-sm ${paymentMethod === 'cash' ? 'btn-primary' : 'btn-secondary'}`}
+                    onClick={() => setPaymentMethod('cash')}
+                    disabled={culqiConfig?.acceptCash === false}
+                    style={{ fontSize: '11px', padding: '6px' }}
+                  >
+                    <Banknote size={12} /> Contraentrega
+                  </button>
+                </div>
+                {culqiConfig?.modo === 'simulado' && (
+                  <div style={{ fontSize: '10px', color: '#ffaa00', marginTop: '6px' }}>
+                    Modo simulado: no se realizará un cobro real.
+                  </div>
+                )}
+              </div>
+
               {/* CALCULATION SUMMARY */}
               <div
                 style={{
@@ -671,7 +824,7 @@ export const ClientStoreView: React.FC<ClientStoreViewProps> = ({
                   <span className="mono">S/. {subtotal.toFixed(2)}</span>
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between', color: 'var(--text-secondary)' }}>
-                  <span>IGV (18%):</span>
+                  <span>IGV incluido (18%):</span>
                   <span className="mono">S/. {tax.toFixed(2)}</span>
                 </div>
                 {deliveryFee > 0 && (
@@ -726,12 +879,27 @@ export const ClientStoreView: React.FC<ClientStoreViewProps> = ({
               >
                 {placingOrder
                   ? 'Procesando pago...'
-                  : `Pagar con Culqi (S/. ${total.toFixed(2)})`}
+                  : paymentMethod === 'card'
+                    ? `Pagar con tarjeta (S/. ${total.toFixed(2)})`
+                    : paymentMethod === 'yape'
+                      ? `Generar QR de pago (S/. ${total.toFixed(2)})`
+                      : `Confirmar contraentrega (S/. ${total.toFixed(2)})`}
               </button>
             </div>
           )}
         </div>
       </div>
+
+      <CulqiPaymentModal
+        key={modalAbierta ? 'culqi-open' : 'culqi-closed'}
+        open={modalAbierta}
+        amount={total}
+        email={currentUser.email || ''}
+        publicKey={culqiConfig?.publicKey ?? null}
+        modo={culqiConfig?.modo ?? 'simulado'}
+        onClose={() => setModalAbierta(false)}
+        onSuccess={handleTokenCulqi}
+      />
     </div>
   );
 };

@@ -1,12 +1,12 @@
 import React, { useState } from 'react';
-import { X, Package, Plus } from 'lucide-react';
+import { X, Package, Plus, AlertTriangle } from 'lucide-react';
 import { Product, ProductCategory } from '../../domain/types';
-import { PLACEHOLDER_IMAGE } from '../constants';
+import { FilePickerField } from './FilePickerField';
 
 interface NewProductModalProps {
   branchId: string;
   onClose: () => void;
-  onCreateProduct: (data: Omit<Product, 'id'>) => void;
+  onCreateProduct: (data: Omit<Product, 'id'>, imagen: File) => Promise<boolean>;
 }
 
 export const NewProductModal: React.FC<NewProductModalProps> = ({
@@ -23,12 +23,20 @@ export const NewProductModal: React.FC<NewProductModalProps> = ({
   const [sku, setSku] = useState('REP-NEW-01');
   const [brand, setBrand] = useState('Kingston');
   const [description, setDescription] = useState('');
+  const [imagen, setImagen] = useState<File | null>(null);
+  const [imageError, setImageError] = useState('');
+  const [isSaving, setIsSaving] = useState(false);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!name) return;
+    if (!name || isSaving) return;
+    if (!imagen) {
+      setImageError('La imagen del producto es obligatoria.');
+      return;
+    }
 
-    onCreateProduct({
+    setIsSaving(true);
+    const guardado = await onCreateProduct({
       branchId,
       name,
       category,
@@ -38,14 +46,14 @@ export const NewProductModal: React.FC<NewProductModalProps> = ({
       stock: parseInt(stock, 10) || 0,
       minStockAlert: parseInt(minStockAlert, 10) || 2,
       sku: sku.toUpperCase(),
-      imageUrl: PLACEHOLDER_IMAGE,
+      imageUrl: '',
       description,
       brand: brand || 'Genérico',
       warrantyMonths: 12,
       isAvailable: true,
-    });
-
-    onClose();
+    }, imagen);
+    setIsSaving(false);
+    if (guardado) onClose();
   };
 
   return (
@@ -178,12 +186,29 @@ export const NewProductModal: React.FC<NewProductModalProps> = ({
             />
           </div>
 
+          <div className="form-group" style={{ marginTop: '14px' }}>
+            <FilePickerField
+              label="Imagen del producto *"
+              file={imagen}
+              onChange={(file) => {
+                setImagen(file);
+                if (file) setImageError('');
+              }}
+              hint="JPG, PNG o WEBP · máximo 5 MB"
+            />
+            {imageError && (
+              <div style={{ marginTop: 6, fontSize: 11, color: 'var(--danger)', display: 'flex', alignItems: 'center', gap: 4 }}>
+                <AlertTriangle size={12} /> {imageError}
+              </div>
+            )}
+          </div>
+
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', marginTop: '16px' }}>
-            <button type="button" className="btn btn-secondary" onClick={onClose}>
+            <button type="button" className="btn btn-secondary" onClick={onClose} disabled={isSaving}>
               Cancelar
             </button>
-            <button type="submit" className="btn btn-primary">
-              <Plus size={14} /> Guardar Repuesto
+            <button type="submit" className="btn btn-primary" disabled={isSaving}>
+              <Plus size={14} /> {isSaving ? 'Guardando...' : 'Guardar Repuesto'}
             </button>
           </div>
         </form>

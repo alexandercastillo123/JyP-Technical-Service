@@ -15,11 +15,19 @@ export interface CulqiChargeResult {
 /** Header donde Culqi envía la firma del webhook: HMAC-SHA256 del body crudo. */
 export const CULQI_SIGNATURE_HEADER = 'x-culqi-signature';
 
-function authHeaders() {
+function authHeaders(idempotencyKey?: string) {
   return {
     Authorization: `Bearer ${env.CULQI_SECRET_KEY}`,
     'Content-Type': 'application/json',
+    // Culqi deduplica reintentos con esta cabecera; el número de pedido es
+    // estable entre reintentos del checkout.
+    ...(idempotencyKey ? { 'X-Idempotency-Key': idempotencyKey } : {}),
   };
+}
+
+/** Extrae el mensaje más legible de una respuesta de error de Culqi. */
+function mensajeCulqi(data: any, fallback: string): string {
+  return data?.user_message || data?.merchant_message || data?.outcome?.message || fallback;
 }
 
 /**
@@ -38,8 +46,13 @@ export const CulqiService = {
     token?: string;
     descripcion: string;
     pedidoRef: string;
+    idempotencyKey?: string;
   }): Promise<CulqiChargeResult> {
     const amount = Math.round(input.montoSoles * 100); // céntimos
+
+    if (env.CULQI_SECRET_KEY && !input.token) {
+      throw { statusCode: 400, message: 'Se requiere el token de tarjeta generado por Culqi.' };
+    }
 
     if (!env.CULQI_SECRET_KEY) {
       if (isDev) console.log(`[Culqi:simulado] cargo S/ ${input.montoSoles} (${amount} céntimos) para ${input.email}`);
@@ -53,7 +66,7 @@ export const CulqiService = {
 
     const response = await fetch(`${CULQI_API}/charges`, {
       method: 'POST',
-      headers: authHeaders(),
+      headers: authHeaders(input.idempotencyKey || input.pedidoRef),
       body: JSON.stringify({
         amount,
         currency_code: 'PEN',
@@ -66,13 +79,26 @@ export const CulqiService = {
 
     const data: any = await response.json().catch(() => ({}));
     if (!response.ok) {
-      const mensaje = data?.merchant_message || data?.user_message || 'Culqi rechazó el cargo';
-      throw { statusCode: 402, message: `Pago rechazado: ${mensaje}` };
+      throw {
+        statusCode: 402,
+        message: `Pago rechazado: ${mensajeCulqi(data, 'Culqi rechazó el cargo')}`,
+        culqi: data,
+      };
+    }
+
+    // Un HTTP 200 NO significa venta aprobada: Culqi puede devolver outcome
+    // 'rechazada'. Verificamos ambos campos antes de marcar el pedido pagado.
+    if (data?.object !== 'charge' || data?.outcome?.type !== 'venta_exitosa') {
+      throw {
+        statusCode: 402,
+        message: `Pago rechazado: ${mensajeCulqi(data, 'Culqi no aprobó la venta')}`,
+        culqi: data,
+      };
     }
 
     return {
       charge_id: data.id,
-      status: data.outcome?.type || 'successful',
+      status: data.outcome.type,
       amount_soles: input.montoSoles,
       simulated: false,
       raw: data,
@@ -84,6 +110,7 @@ export const CulqiService = {
     email: string;
     descripcion: string;
     pedidoRef: string;
+    idempotencyKey?: string;
   }): Promise<CulqiChargeResult> {
     const amount = Math.round(input.montoSoles * 100);
 
@@ -107,7 +134,7 @@ export const CulqiService = {
     // Orden de pago QR (Culqi Orders) — el escaneo confirma el cargo en la app del cliente
     const response = await fetch(`${CULQI_API}/orders`, {
       method: 'POST',
-      headers: authHeaders(),
+      headers: authHeaders(input.idempotencyKey || input.pedidoRef),
       body: JSON.stringify({
         amount,
         currency_code: 'PEN',
@@ -121,8 +148,11 @@ export const CulqiService = {
 
     const data: any = await response.json().catch(() => ({}));
     if (!response.ok) {
-      const mensaje = data?.merchant_message || data?.user_message || 'Culqi rechazó la orden QR';
-      throw { statusCode: 402, message: `QR rechazado: ${mensaje}` };
+      throw {
+        statusCode: 402,
+        message: `QR rechazado: ${mensajeCulqi(data, 'Culqi rechazó la orden QR')}`,
+        culqi: data,
+      };
     }
 
     return {

@@ -7,6 +7,7 @@ import { Pedido, EstadoPedido, Comprobante } from '../../domain/entities/order.e
 import { notifyBranchNewOrder, notifyOrderStatus } from '@config/socket';
 import { crearNotificacion } from '@shared/infrastructure/notification.service';
 import { CulqiService } from '@shared/infrastructure/culqi.service';
+import { PaymentLogService } from '@shared/infrastructure/payment-log.service';
 import { EmailService } from '@shared/infrastructure/email.service';
 
 function mapSucursal(r: any): Sucursal {
@@ -24,6 +25,15 @@ function mapSucursal(r: any): Sucursal {
     imagen_url: r.imagen_url,
     esta_abierta: Boolean(r.esta_abierta),
     creado_en: r.creado_en,
+    // Configuración pública de pagos (nunca expone la llave secreta).
+    acepta_culqi_online: Boolean(r.acepta_culqi_online),
+    acepta_contraentrega: Boolean(r.acepta_contraentrega),
+    acepta_recojo_tienda: Boolean(r.acepta_recojo_tienda),
+    costo_envio_base: Number(r.costo_envio_base || 0),
+    culqi_public_key: r.culqi_public_key ?? null,
+    culqi_merchant_code: r.culqi_merchant_code ?? null,
+    culqi_habilitado: Boolean(r.culqi_habilitado),
+    qr_url: r.qr_url ?? null,
   };
 }
 
@@ -70,6 +80,11 @@ export class StoreRepository implements IStoreRepository {
     return rows.map(mapSucursal);
   }
 
+  async getCulqiConfig(sucursalId: number): Promise<Sucursal | null> {
+    const [rows] = await pool.query<RowDataPacket[]>('SELECT * FROM Sucursal WHERE id = ?', [sucursalId]);
+    return rows.length > 0 ? mapSucursal(rows[0]) : null;
+  }
+
   private async getSucursalIdByUsuario(usuario_id: number): Promise<number> {
     const [rows] = await pool.query<RowDataPacket[]>(
       'SELECT id FROM Sucursal WHERE Usuario_id = ?',
@@ -85,15 +100,16 @@ export class StoreRepository implements IStoreRepository {
   async createProduct(usuario_id: number, data: {
     nombre: string; categoria?: string; precio: number; stock: number; sku: string;
     descripcion?: string; marca?: string; imagen_url?: string; garantia_meses?: number;
+    precio_costo?: number; sucursal_id?: number;
   }): Promise<Producto> {
-    const sucursalId = await this.getSucursalIdByUsuario(usuario_id);
+    const sucursalId = data.sucursal_id ?? await this.getSucursalIdByUsuario(usuario_id);
     const [result] = await pool.query<ResultSetHeader>(
       `INSERT INTO Producto (Sucursal_id, nombre, categoria, precio, precio_costo, stock, alerta_stock_min, sku, imagen_url, descripcion, marca, garantia_meses, estado)
-       VALUES (?, ?, ?, ?, 0, ?, 5, ?, ?, ?, ?, ?, 1)`,
+       VALUES (?, ?, ?, ?, ?, ?, 5, ?, ?, ?, ?, ?, 1)`,
       [
-        sucursalId, data.nombre, data.categoria || 'General', data.precio, data.stock,
-        data.sku, data.imagen_url || null, data.descripcion || null,
-        data.marca || null, data.garantia_meses || 12,
+        sucursalId, data.nombre, data.categoria || 'General', data.precio,
+        data.precio_costo ?? 0, data.stock, data.sku, data.imagen_url || null,
+        data.descripcion || null, data.marca || null, data.garantia_meses ?? 12,
       ]
     );
     return (await this.getProductById(result.insertId))!;
@@ -103,8 +119,9 @@ export class StoreRepository implements IStoreRepository {
   async updateProduct(usuario_id: number, producto_id: number, data: {
     nombre?: string; categoria?: string; precio?: number; stock?: number;
     descripcion?: string; marca?: string; imagen_url?: string; estado?: boolean;
+    precio_costo?: number; sucursal_id?: number;
   }): Promise<Producto> {
-    const sucursalId = await this.getSucursalIdByUsuario(usuario_id);
+    const sucursalId = data.sucursal_id ?? await this.getSucursalIdByUsuario(usuario_id);
 
     const [prodRows] = await pool.query<RowDataPacket[]>(
       'SELECT id FROM Producto WHERE id = ? AND Sucursal_id = ?',
@@ -127,6 +144,20 @@ export class StoreRepository implements IStoreRepository {
       values.push(producto_id);
       await pool.query(`UPDATE Producto SET ${sets.join(', ')} WHERE id = ?`, values);
     }
+    return (await this.getProductById(producto_id))!;
+  }
+
+  /** Quitar producto: borrado lógico para conservar FK e historial de pedidos. */
+  async deleteProduct(usuario_id: number, producto_id: number): Promise<Producto> {
+    const sucursalId = await this.getSucursalIdByUsuario(usuario_id);
+    const [prodRows] = await pool.query<RowDataPacket[]>(
+      'SELECT id FROM Producto WHERE id = ? AND Sucursal_id = ?',
+      [producto_id, sucursalId]
+    );
+    if (prodRows.length === 0) {
+      throw { statusCode: 404, message: 'Producto no encontrado en tu sucursal.' };
+    }
+    await pool.query('UPDATE Producto SET estado = 0 WHERE id = ?', [producto_id]);
     return (await this.getProductById(producto_id))!;
   }
 
@@ -187,6 +218,12 @@ export class StoreRepository implements IStoreRepository {
       if (!prod) {
         throw { statusCode: 404, message: `Producto con ID ${item.producto_id} no encontrado.` };
       }
+      if (!prod.estado) {
+        throw {
+          statusCode: 400,
+          message: `El producto "${prod.nombre}" ya no está disponible.`,
+        };
+      }
       if (prod.sucursal_id !== params.sucursal_id) {
         throw {
           statusCode: 400,
@@ -209,6 +246,7 @@ export class StoreRepository implements IStoreRepository {
     const metodoPago = this.normalizarMetodoPago(params.metodo_pago);
     let culqiChargeId: string | null = null;
     let culqiStatus: string | null = null;
+    let culqiRaw: any = null;
     let qrData: string | null = null;
     let estadoInicial: EstadoPedido = 'PAGADO';
     let reservarStock = true;
@@ -216,26 +254,54 @@ export class StoreRepository implements IStoreRepository {
     const comprador = await this.getComprador(params.comprador_id);
 
     if (metodoPago === 'CULQI_ONLINE') {
-      const cargo = await CulqiService.crearCargo({
-        montoSoles: total,
-        email: comprador?.correo || 'cliente@jyp.pe',
-        token: params.culqi_token,
-        descripcion: `Pedido ${numeroPedido} - J&P Technical Service`,
-        pedidoRef: numeroPedido,
-      });
-      culqiChargeId = cargo.charge_id;
-      culqiStatus = cargo.status;
+      try {
+        const cargo = await CulqiService.crearCargo({
+          montoSoles: total,
+          email: comprador?.correo || 'cliente@jyp.pe',
+          token: params.culqi_token,
+          descripcion: `Pedido ${numeroPedido} - J&P Technical Service`,
+          pedidoRef: numeroPedido,
+          idempotencyKey: numeroPedido,
+        });
+        culqiChargeId = cargo.charge_id;
+        culqiStatus = cargo.status;
+        culqiRaw = cargo.raw ?? null;
+      } catch (error) {
+        await PaymentLogService.registrar({
+          numeroPedido,
+          metodoPago,
+          montoSoles: total,
+          status: (error as any)?.statusCode === 402 ? 'rejected' : 'failed',
+          errorMensaje: (error as any)?.message || 'Error al cobrar con Culqi',
+          raw: (error as any)?.culqi,
+        });
+        throw error;
+      }
       // PAGADO: el stock se descuenta en la transacción de abajo
     } else if (metodoPago === 'CULQI_QR') {
-      const ordenQr = await CulqiService.crearCargoQr({
-        montoSoles: total,
-        email: comprador?.correo || 'cliente@jyp.pe',
-        descripcion: `Pedido QR ${numeroPedido} - J&P Technical Service`,
-        pedidoRef: numeroPedido,
-      });
-      culqiChargeId = ordenQr.charge_id;
-      culqiStatus = ordenQr.status;
-      qrData = ordenQr.qr_data ?? null;
+      try {
+        const ordenQr = await CulqiService.crearCargoQr({
+          montoSoles: total,
+          email: comprador?.correo || 'cliente@jyp.pe',
+          descripcion: `Pedido QR ${numeroPedido} - J&P Technical Service`,
+          pedidoRef: numeroPedido,
+          idempotencyKey: numeroPedido,
+        });
+        culqiChargeId = ordenQr.charge_id;
+        culqiStatus = ordenQr.status;
+        culqiRaw = ordenQr.raw ?? null;
+        qrData = ordenQr.qr_data ?? null;
+      } catch (error) {
+        await PaymentLogService.registrar({
+          numeroPedido,
+          metodoPago,
+          montoSoles: total,
+          status: 'failed',
+          errorMensaje: (error as any)?.message || 'Error al generar QR de Culqi',
+          raw: (error as any)?.culqi,
+        });
+        throw error;
+      }
       // El pedido NO figura pagado ni descuenta stock hasta que el webhook confirme
       estadoInicial = 'PENDIENTE_PAGO';
       reservarStock = false;
@@ -254,11 +320,11 @@ export class StoreRepository implements IStoreRepository {
       // Stock autoritativo: bloqueo pesimista de las filas de producto
       for (const item of resolvedItems) {
         const [stockRows] = await connection.query<RowDataPacket[]>(
-          'SELECT stock FROM Producto WHERE id = ? FOR UPDATE',
+          'SELECT stock, estado FROM Producto WHERE id = ? FOR UPDATE',
           [item.producto.id]
         );
-        if (stockRows.length === 0) {
-          throw { statusCode: 404, message: `El producto "${item.producto.nombre}" ya no está disponible.` };
+        if (stockRows.length === 0 || !Boolean(Number(stockRows[0].estado))) {
+          throw { statusCode: 400, message: `El producto "${item.producto.nombre}" ya no está disponible.` };
         }
         if (stockRows[0].stock < item.cantidad) {
           throw {
@@ -273,14 +339,14 @@ export class StoreRepository implements IStoreRepository {
           numero_pedido, comprador_id, Sucursal_id, subtotal, igv, costo_envio, total,
           tipo_entrega, direccion_entrega, distrito_entrega, referencia_entrega,
           latitud_entrega, longitud_entrega, metodo_pago, culqi_charge_id, culqi_status,
-          estado, hora_pago
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          estado, hora_pago, qr_data
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           numeroPedido, params.comprador_id, params.sucursal_id, subtotal, igv, costoEnvio, total,
           params.tipo_entrega, params.direccion_entrega || null, params.distrito_entrega || null,
           params.referencia_entrega || null, params.latitud_entrega || null, params.longitud_entrega || null,
           metodoPago, culqiChargeId, culqiStatus, estadoInicial,
-          estadoInicial === 'PAGADO' ? new Date() : null,
+          estadoInicial === 'PAGADO' ? new Date() : null, qrData,
         ]
       );
       pedidoId = orderResult.insertId;
@@ -335,6 +401,18 @@ export class StoreRepository implements IStoreRepository {
       throw error;
     } finally {
       connection.release();
+    }
+
+    if (culqiChargeId && (metodoPago === 'CULQI_ONLINE' || metodoPago === 'CULQI_QR')) {
+      await PaymentLogService.registrar({
+        pedidoId,
+        numeroPedido,
+        metodoPago,
+        culqiChargeId,
+        montoSoles: total,
+        status: metodoPago === 'CULQI_ONLINE' ? 'success' : 'pending',
+        raw: culqiRaw,
+      });
     }
 
     const pedido = await this.getOrderById(pedidoId);
@@ -471,6 +549,17 @@ export class StoreRepository implements IStoreRepository {
 
     const pedido = (await this.getOrderById(pedidoDbId!))!;
 
+    await PaymentLogService.registrar({
+      pedidoId: pedidoDbId,
+      numeroPedido: pedido.numero_pedido,
+      metodoPago: 'CULQI_QR',
+      culqiChargeId: pedido.culqi_charge_id,
+      montoSoles: Number(pedido.total),
+      status: quedoPagado ? 'success' : 'failed',
+      errorMensaje: quedoPagado ? null : `Pedido ${pedido.estado} tras confirmación de pago QR`,
+      raw: { culqi_status: culqiStatus, pedido_estado: pedido.estado },
+    });
+
     if (quedoPagado) {
       // El pedido pasó a PAGADO: avisar a comprador y sucursal (socket + notificación + correo)
       notifyOrderStatus(pedido.comprador_id, {
@@ -592,6 +681,7 @@ export class StoreRepository implements IStoreRepository {
       metodo_pago: r.metodo_pago,
       culqi_charge_id: r.culqi_charge_id,
       culqi_status: r.culqi_status,
+      qr_data: r.qr_data ?? null,
       estado: r.estado,
       motivo_cancelacion: r.motivo_cancelacion ?? null,
       creado_en: r.creado_en,

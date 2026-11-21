@@ -59,7 +59,8 @@ export const ClientTrackingView: React.FC<ClientTrackingViewProps> = ({
       case 'pending':
       case 'offersReceived': return 0;
       case 'assigned': return 1;
-      case 'on_the_way': return 2;
+      case 'on_the_way':
+      case 'on_site': return 2;
       case 'in_progress':
       case 'in_diagnosis': return 3;
       case 'completed': return 4;

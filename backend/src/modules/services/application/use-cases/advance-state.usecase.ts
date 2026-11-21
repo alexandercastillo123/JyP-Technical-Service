@@ -102,11 +102,10 @@ export class AdvanceStateUseCase {
         throw new ForbiddenError('Solo el técnico asignado o la sucursal receptora pueden actualizar el avance del servicio.');
       }
     } else if (estado === 'EN_PROGRESO') {
-      if (!esCliente && !esTecnicoAsignado && !esAdmin) {
-        throw new ForbiddenError('La confirmación de inicio la hacen el cliente y el técnico.');
-      }
-      if (!dto.confirmado_por) {
-        throw new BadRequestError('Indica confirmado_por: "cliente" o "tecnico".');
+      // D-01: ya no se exige doble confirmación. El técnico asignado, la
+      // sucursal dueña o un admin avanzan directamente a "Reparando".
+      if (!esTecnicoAsignado && !esSucursalDuena && !esAdmin) {
+        throw new ForbiddenError('Solo el técnico asignado, la sucursal dueña o un admin pueden avanzar a EN_PROGRESO.');
       }
     } else if (estado === 'COMPLETADO') {
       if (!esTecnicoAsignado && !esSucursalDuena && !esAdmin) {

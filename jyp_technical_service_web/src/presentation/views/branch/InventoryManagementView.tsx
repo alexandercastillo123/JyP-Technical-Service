@@ -8,18 +8,21 @@ import {
   CheckCircle,
   TrendingUp,
   Tag,
+  Trash2,
 } from 'lucide-react';
 import { Product, ProductCategory } from '../../../domain/types';
 
 interface InventoryManagementViewProps {
   products: Product[];
   onUpdateStock: (productId: string, newStock: number) => void;
+  onDeleteProduct: (productId: string) => void;
   onOpenNewProductModal: () => void;
 }
 
 export const InventoryManagementView: React.FC<InventoryManagementViewProps> = ({
   products,
   onUpdateStock,
+  onDeleteProduct,
   onOpenNewProductModal,
 }) => {
   const [searchTerm, setSearchTerm] = useState('');
@@ -256,6 +259,18 @@ export const InventoryManagementView: React.FC<InventoryManagementViewProps> = (
                         }}
                       >
                         Ajustar
+                      </button>
+                      <button
+                        className="btn btn-secondary btn-sm"
+                        style={{ padding: '2px 8px', fontSize: '10px', color: 'var(--danger)' }}
+                        title="Quitar producto del catálogo"
+                        onClick={() => {
+                          if (window.confirm(`¿Quitar "${p.name}" del catálogo? Esta acción no eliminará el historial de pedidos.`)) {
+                            onDeleteProduct(p.id);
+                          }
+                        }}
+                      >
+                        <Trash2 size={12} /> Eliminar
                       </button>
                     </div>
                   </td>

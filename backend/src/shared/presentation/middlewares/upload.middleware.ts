@@ -1,3 +1,4 @@
+import { NextFunction, Request, Response } from 'express';
 import multer from 'multer';
 import path from 'path';
 import fs from 'fs';
@@ -61,5 +62,30 @@ export const uploadSolicitud = uploader('solicitudes', 'image');
 export const uploadAvatar = uploader('avatars', 'image');
 export const uploadFachada = uploader('fachadas', 'image');
 export const uploadEvidencia = uploader('evidencias', 'documento');
+
+const subirProducto = uploader('productos', 'image');
+
+/** Perfil de imágenes de producto. Envuelve multer para convertir sus errores
+ *  (p. ej. archivo > 5 MB) en errores HTTP 400 controlados por el API. */
+export const uploadProducto = {
+  single: (field: string) =>
+    (req: Request, res: Response, next: NextFunction): void => {
+      subirProducto.single(field)(req, res, (err?: unknown) => {
+        if (!err) {
+          next();
+          return;
+        }
+        if (err instanceof multer.MulterError) {
+          const mensaje =
+            err.code === 'LIMIT_FILE_SIZE'
+              ? 'La imagen del producto no debe superar 5 MB.'
+              : `No se pudo subir la imagen (${err.code}).`;
+          next(new BadRequestError(mensaje));
+          return;
+        }
+        next(err);
+      });
+    },
+};
 
 export const UPLOAD_BASE_DIR = baseDir;

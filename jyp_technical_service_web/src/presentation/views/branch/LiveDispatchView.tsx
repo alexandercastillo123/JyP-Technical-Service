@@ -80,7 +80,12 @@ export const LiveDispatchView: React.FC<LiveDispatchViewProps> = ({
         }}
       >
         {columns.map((col) => {
-          const columnItems = filtered.filter((r) => r.status === col.status);
+          // EN_PUNTO / EN_DIAGNOSTICO también pertenecen a la fase "En Sitio".
+          const columnaEstados: ServiceStatus[] =
+            col.status === 'in_progress'
+              ? ['on_site', 'in_diagnosis', 'in_progress']
+              : [col.status];
+          const columnItems = filtered.filter((r) => columnaEstados.includes(r.status));
 
           return (
             <div
@@ -178,6 +183,22 @@ export const LiveDispatchView: React.FC<LiveDispatchViewProps> = ({
                       <div style={{ fontSize: '13px', fontWeight: 700, color: 'var(--text-primary)', lineHeight: 1.2 }}>
                         {item.title}
                       </div>
+                      {item.description?.trim() && (
+                        <div
+                          title={item.description}
+                          style={{
+                            fontSize: '11px',
+                            color: 'var(--text-secondary)',
+                            lineHeight: 1.35,
+                            display: '-webkit-box',
+                            WebkitLineClamp: 2,
+                            WebkitBoxOrient: 'vertical',
+                            overflow: 'hidden',
+                          }}
+                        >
+                          {item.description}
+                        </div>
+                      )}
                       <div style={{ fontSize: '11px', color: 'var(--text-secondary)', display: 'flex', alignItems: 'center', gap: '4px' }}>
                         <Laptop size={11} /> {item.deviceBrandModel}
                       </div>

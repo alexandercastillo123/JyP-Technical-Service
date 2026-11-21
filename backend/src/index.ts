@@ -7,7 +7,7 @@ import { crearNotificacion } from './shared/infrastructure/notification.service'
 
 dotenv.config();
 
-const PORT = process.env.PORT || 3000;
+const PORT = Number(process.env.PORT) || 3000;
 
 connectDB();
 

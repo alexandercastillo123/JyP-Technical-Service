@@ -89,6 +89,7 @@ export const TechnicianHomeView: React.FC<TechnicianHomeViewProps> = ({
       case 'assigned':
         return { next: 'on_the_way', label: 'Marcar: En Camino al Domicilio 🛵' };
       case 'on_the_way':
+        // El facade encadena EN_PUNTO automáticamente (RF-03.2).
         return { next: 'in_diagnosis', label: 'Marcar: Llegada e Iniciar Diagnóstico 🔍' };
       case 'in_diagnosis':
         return { next: 'in_progress', label: 'Iniciar Reparación Técnica 🛠️' };

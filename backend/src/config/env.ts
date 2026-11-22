@@ -17,8 +17,9 @@ const envSchema = z.object({
   /** Orígenes permitidos para CORS (API + Socket.IO). '*' = cualquiera (solo desarrollo). */
   CORS_ORIGIN: z.string().default('*'),
 
-  GMAIL_USER: z.string().email().optional(),
-  GMAIL_APP_PASSWORD: z.string().optional(),
+  // Los valores vacíos (p. ej. GMAIL_USER= en Docker) se tratan como no configurados.
+  GMAIL_USER: z.preprocess((v) => (v === '' ? undefined : v), z.string().email().optional()),
+  GMAIL_APP_PASSWORD: z.preprocess((v) => (v === '' ? undefined : v), z.string().optional()),
 
   CULQI_SECRET_KEY: z.string().optional(),
   CULQI_PUBLIC_KEY: z.string().optional(),

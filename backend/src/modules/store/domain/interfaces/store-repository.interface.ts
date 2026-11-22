@@ -21,6 +21,8 @@ export interface CheckoutParams {
 
 export interface IStoreRepository {
   getBranches(): Promise<Sucursal[]>;
+  /** Configuración pública de pagos de una sucursal (sin llaves secretas). */
+  getCulqiConfig(sucursal_id: number): Promise<Sucursal | null>;
   getProducts(sucursal_id?: number, categoria?: string): Promise<Producto[]>;
   getProductById(id: number): Promise<Producto | null>;
   checkout(params: CheckoutParams): Promise<Pedido>;
@@ -36,11 +38,15 @@ export interface IStoreRepository {
   createProduct(usuario_id: number, data: {
     nombre: string; categoria?: string; precio: number; stock: number; sku: string;
     descripcion?: string; marca?: string; imagen_url?: string; garantia_meses?: number;
+    precio_costo?: number; sucursal_id?: number;
   }): Promise<Producto>;
   updateProduct(usuario_id: number, producto_id: number, data: {
     nombre?: string; categoria?: string; precio?: number; stock?: number;
     descripcion?: string; marca?: string; imagen_url?: string; estado?: boolean;
+    precio_costo?: number; sucursal_id?: number;
   }): Promise<Producto>;
+  /** Borrado lógico (estado = 0) de un producto de la sucursal del usuario. */
+  deleteProduct(usuario_id: number, producto_id: number): Promise<Producto>;
   updatePaymentConfig(usuario_id: number, data: {
     acepta_culqi_online?: boolean;
     acepta_contraentrega?: boolean;

@@ -44,3 +44,20 @@ export const paymentConfigSchema = z.object({
   qr_url: z.string().max(255).optional(),
 });
 export type PaymentConfigDto = z.infer<typeof paymentConfigSchema>;
+
+/** Los campos numéricos llegan como texto cuando el alta es multipart. */
+export const createProductSchema = z.object({
+  nombre: z.string().trim().min(2).max(150),
+  categoria: z.string().trim().max(60).optional(),
+  precio: z.coerce.number().positive(),
+  precio_costo: z.coerce.number().min(0).optional().default(0),
+  stock: z.coerce.number().int().min(0),
+  sku: z.string().trim().min(1).max(60),
+  descripcion: z.string().trim().max(1000).optional(),
+  marca: z.string().trim().max(60).optional(),
+  garantia_meses: z.coerce.number().int().min(0).optional().default(12),
+  imagen_url: z.string().trim().max(255).optional().transform((v) => v || undefined),
+  /** Solo para admin: sucursal destino del producto. */
+  sucursal_id: z.coerce.number().int().positive().optional(),
+});
+export type CreateProductDto = z.infer<typeof createProductSchema>;

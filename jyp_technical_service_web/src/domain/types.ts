@@ -48,6 +48,7 @@ export type ServiceStatus =
   | 'offersReceived'    // Técnicos han enviado ofertas
   | 'assigned'          // Técnico asignado
   | 'on_the_way'        // Técnico en camino al domicilio
+  | 'on_site'           // Técnico llegó al punto de encuentro (EN_PUNTO)
   | 'in_diagnosis'      // En diagnóstico en sitio
   | 'in_progress'       // Reparación en curso
   | 'confirmed'         // Cliente confirmó finalización
@@ -215,7 +216,7 @@ export interface CartItem {
   quantity: number;
 }
 
-export type OrderStatus = 'pending' | 'preparing' | 'ready_for_pickup' | 'in_delivery' | 'delivered' | 'cancelled';
+export type OrderStatus = 'awaiting_payment' | 'pending' | 'preparing' | 'ready_for_pickup' | 'in_delivery' | 'delivered' | 'cancelled';
 export type DeliveryType = 'pickup_store' | 'delivery_express';
 
 export interface Order {
@@ -242,7 +243,19 @@ export interface Order {
   deliveryAddress?: string;
   status: OrderStatus;
   paymentMethod: 'yape' | 'plin' | 'card' | 'cash';
+  /** Datos del checkout (no se persisten en la entidad de dominio). */
+  culqiToken?: string;
+  qrData?: string;
+  culqiStatus?: string;
   createdAt: string;
+}
+
+/** Resultado del checkout real contra el backend. */
+export interface CheckoutResult {
+  orderId: string;
+  orderNumber: string;
+  qrData?: string;
+  status: OrderStatus;
 }
 
 export interface TechWallet {

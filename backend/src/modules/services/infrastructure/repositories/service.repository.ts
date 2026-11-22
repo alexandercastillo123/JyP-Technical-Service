@@ -417,8 +417,8 @@ export class ServiceRepository implements IServiceRepository {
   }
 
   /**
-   * Máquina de estados con confirmación doble para EN_PROGRESO.
-   * Regla: EN_PROGRESO exige confirmación del cliente Y del técnico.
+   * Máquina de estados del servicio. EN_PROGRESO ya no exige doble
+   * confirmación (D-01); confirmado_por se registra solo como auditoría.
    */
   async advanceEstado(
     solicitud_id: number,
@@ -466,33 +466,15 @@ export class ServiceRepository implements IServiceRepository {
         setClauses.push("confirmaciones_inicio = JSON_SET(COALESCE(confirmaciones_inicio, JSON_OBJECT()), '$.diagnostico', TRUE)");
         break;
       case 'EN_PROGRESO': {
-        const quien = extras?.confirmado_por;
-        if (!quien) {
-          throw { statusCode: 400, message: 'Debe indicar confirmado_por (cliente o tecnico).' };
-        }
-        // Confirmación atómica (anti-race, PROP-06): JSON_SET en el UPDATE
-        // evita el clásico read-modify-write concurrente sobre el JSON.
-        const [confUpd] = await pool.query<ResultSetHeader>(
-          "UPDATE SolicitudServicio SET confirmaciones_inicio = JSON_SET(COALESCE(confirmaciones_inicio, JSON_OBJECT()), ?, TRUE) WHERE id = ? AND estado = 'EN_DIAGNOSTICO'",
-          [`$.${quien}`, solicitud_id]
-        );
-        if (confUpd.affectedRows === 0) {
-          throw { statusCode: 409, message: 'El estado del servicio cambió recientemente. Recarga e intenta nuevamente.' };
-        }
-        const [confRows] = await pool.query<RowDataPacket[]>(
-          'SELECT confirmaciones_inicio FROM SolicitudServicio WHERE id = ?',
-          [solicitud_id]
-        );
-        const confirmaciones = JSON.parse(confRows[0]?.confirmaciones_inicio || '{}');
-        if (!confirmaciones.cliente || !confirmaciones.tecnico) {
-          // Falta la otra parte: se queda EN_DIAGNOSTICO hasta la doble confirmación
-          const pendiente = await this.getSolicitudById(solicitud_id);
-          (pendiente as any).mensaje = `Confirmación de ${quien} registrada. Se habilitará EN_PROGRESO cuando ambas partes confirmen.`;
-          return pendiente!;
-        }
         setClauses.push('hora_inicio_trabajo = NOW()');
-        setClauses.push('confirmaciones_inicio = ?');
-        values.push(JSON.stringify(confirmaciones));
+        // JSON_SET atómico: si el cliente envía su confirmación, se conserva
+        // para auditoría, pero nunca condiciona el avance de estado.
+        if (extras?.confirmado_por) {
+          setClauses.push(
+            "confirmaciones_inicio = JSON_SET(COALESCE(confirmaciones_inicio, JSON_OBJECT()), ?, TRUE)"
+          );
+          values.push(`$.${extras.confirmado_por}`);
+        }
         break;
       }
       case 'COMPLETADO':

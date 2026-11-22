@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { mockDb } from './data/mock/mockDatabase';
 import {
   UserEntity,
@@ -8,6 +8,7 @@ import {
   CartItem,
   Order,
   OrderStatus,
+  CheckoutResult,
 } from './domain/types';
 import { Sidebar } from './presentation/components/Sidebar';
 import { Topbar } from './presentation/components/Topbar';
@@ -35,6 +36,7 @@ import { BranchManagementView } from './presentation/views/admin/BranchManagemen
 import { CategoryManagementView } from './presentation/views/admin/CategoryManagementView';
 import { IncidentsReportsView } from './presentation/views/admin/IncidentsReportsView';
 import { TechnicianPortalView } from './presentation/views/technician/TechnicianPortalView';
+import { TechnicianMarketplaceView } from './presentation/views/technician/TechnicianMarketplaceView';
 import { TechnicianHomeView } from './presentation/views/technician/TechnicianHomeView';
 import { ClientHomeView } from './presentation/views/client/ClientHomeView';
 import { ClientBranchListView } from './presentation/views/client/ClientBranchListView';
@@ -214,8 +216,8 @@ export function App() {
 
   // ── Mutations ──────────────────────────────────────────────────────────────
   const handleUpdateStatus = (requestId: string, status: ServiceStatus) => {
-    void mockDb.updateServiceStatus(requestId, status).catch((e) => {
-      console.error('No se pudo actualizar el estado del servicio:', e);
+    void mockDb.updateServiceStatus(requestId, status, 'tecnico').catch(() => {
+      // La fachada ya publicó el error en lastInfoMessage (toast global).
     });
   };
 
@@ -231,9 +233,21 @@ export function App() {
     });
   };
 
-  const handleCreateProduct = (data: Omit<Product, 'id'>) => {
-    void mockDb.createProduct(data).catch((e) => {
-      console.error('No se pudo crear el producto:', e);
+  const handleCreateProduct = async (
+    data: Omit<Product, 'id'>,
+    imagen: File,
+  ): Promise<boolean> => {
+    try {
+      await mockDb.createProduct(data, imagen);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
+  const handleDeleteProduct = (productId: string) => {
+    void mockDb.deleteProduct(productId).catch(() => {
+      // El error ya fue publicado en lastInfoMessage.
     });
   };
 
@@ -249,10 +263,15 @@ export function App() {
     void mockDb.updateOrderStatus(orderId, status);
   };
 
-  /** Devuelve el número de orden real generado por el backend, o null si falla. */
+  const handleRefreshOrder = useCallback(
+    (orderId: string) => mockDb.refreshOrder(orderId),
+    [],
+  );
+
+  /** Devuelve el resultado real del checkout del backend, o null si falla. */
   const handleCheckoutOrder = async (
     orderData: Omit<Order, 'id' | 'orderNumber' | 'createdAt'>,
-  ): Promise<string | null> => {
+  ): Promise<CheckoutResult | null> => {
     try {
       const order = await mockDb.checkout({
         branchId: orderData.branchId,
@@ -264,8 +283,14 @@ export function App() {
         deliveryAddress: orderData.deliveryAddress,
         paymentMethod:
           orderData.paymentMethod === 'plin' ? 'yape' : orderData.paymentMethod,
+        culqiToken: orderData.culqiToken,
       });
-      return order.orderNumber;
+      return {
+        orderId: order.id,
+        orderNumber: order.orderNumber,
+        qrData: order.qrData,
+        status: order.status,
+      };
     } catch (e) {
       console.error('Checkout error:', e);
       return null;
@@ -410,6 +435,7 @@ export function App() {
             <InventoryManagementView
               products={branchProducts}
               onUpdateStock={handleUpdateStock}
+              onDeleteProduct={handleDeleteProduct}
               onOpenNewProductModal={() => setIsNewProductModalOpen(true)}
             />
           )}
@@ -488,17 +514,25 @@ export function App() {
             />
           )}
 
-          {(currentView === 'tech-portal' || currentView === 'tech-marketplace') && (
+          {currentView === 'tech-portal' && (
             <TechnicianPortalView
               isBranchEmployee={currentUser.isBranchEmployee}
               activeJobs={mockDb.serviceRequests.filter(
                 (r) => r.technicianId === currentUser.id && r.status !== 'completed' && r.status !== 'cancelled'
               )}
-              incomingRequests={mockDb.getOpenMarketplaceRequests()}
               wallet={mockDb.wallets[currentUser.id] || Object.values(mockDb.wallets)[0]}
               isOnline={(mockDb.techStats[currentUser.id]?.activeStatus ?? 'online') === 'online'}
               onUpdateStatus={handleUpdateStatus}
               onOpenChat={() => setCurrentView('chat-center')}
+              onToggleAvailability={(val) => mockDb.toggleTechAvailability(currentUser.id, val)}
+            />
+          )}
+
+          {currentView === 'tech-marketplace' && (
+            <TechnicianMarketplaceView
+              isBranchEmployee={currentUser.isBranchEmployee}
+              incomingRequests={mockDb.getOpenMarketplaceRequests()}
+              isOnline={(mockDb.techStats[currentUser.id]?.activeStatus ?? 'online') === 'online'}
               onSendOffer={async (requestId, price, message, isCounter) => {
                 try {
                   await mockDb.sendOffer(requestId, price, message, currentUser.id, isCounter);
@@ -565,6 +599,7 @@ export function App() {
               cart={branchCarts[selectedBranchId] || []}
               onUpdateCart={(items) => handleUpdateBranchCart(selectedBranchId, items)}
               onCheckoutOrder={(orderData) => handleCheckoutOrder(orderData)}
+              onRefreshOrder={handleRefreshOrder}
               onBackToBranches={() => setCurrentView('client-branches')}
               allBranchCarts={branchCarts}
               branches={mockDb.branches}

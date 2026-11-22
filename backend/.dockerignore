@@ -1,0 +1,21 @@
+node_modules
+dist
+coverage
+
+# Secretos y configuración local
+.env
+.env.*
+!.env.example
+
+# Archivos subidos en local
+public/uploads
+
+# Basura del sistema / editores
+.git
+.gitignore
+*.log
+npm-debug.log*
+.DS_Store
+Thumbs.db
+.vscode
+.idea

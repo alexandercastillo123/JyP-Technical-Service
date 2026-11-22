@@ -1,0 +1,100 @@
+# ============================================================================
+# J&P Technical Service — Docker Compose (solo web + backend)
+#
+#   docker compose up -d --build
+#
+# El backend se conecta a un MySQL que corre fuera de Compose (por defecto en
+# el host mediante host.docker.internal). Configura las variables en un archivo
+# .env en la raíz del repositorio (ver .env.example).
+# ============================================================================
+
+name: jyp-technical-service
+
+services:
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    image: jyp-technical-service-backend:latest
+    container_name: jyp-backend
+    restart: unless-stopped
+    init: true
+
+    environment:
+      NODE_ENV: ${NODE_ENV:-development}
+      PORT: "3000"
+
+      # Base de datos (MySQL externo a Compose)
+      DB_HOST: ${DB_HOST:-host.docker.internal}
+      DB_USER: ${DB_USER:-root}
+      DB_PASS: ${DB_PASS:-${DB_PASSWORD:-}}
+      DB_NAME: ${DB_NAME:-servicio_tecnico}
+
+      JWT_SECRET: ${JWT_SECRET:-cambia_esta_clave_en_produccion}
+
+      # Origen del frontend (necesario para CORS y Socket.IO)
+      CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:8080}
+
+      # Email (Nodemailer). Vacío = deshabilitado.
+      GMAIL_USER: ${GMAIL_USER:-}
+      GMAIL_APP_PASSWORD: ${GMAIL_APP_PASSWORD:-}
+
+      # Culqi. Obligatorias si NODE_ENV=production.
+      CULQI_SECRET_KEY: ${CULQI_SECRET_KEY:-}
+      CULQI_PUBLIC_KEY: ${CULQI_PUBLIC_KEY:-}
+      CULQI_WEBHOOK_SECRET: ${CULQI_WEBHOOK_SECRET:-}
+
+      UPLOAD_DIR: public/uploads
+      WITHDRAWAL_MIN_AMOUNT: ${WITHDRAWAL_MIN_AMOUNT:-50}
+
+    ports:
+      - "${BACKEND_PORT:-3000}:3000"
+
+    volumes:
+      # Persiste fotos DNI, certificados, evidencias, avatares, productos...
+      - jyp_uploads:/app/public/uploads
+
+    # Permite que "host.docker.internal" funcione también en Linux
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3000/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  web:
+    build:
+      context: ./jyp_technical_service_web
+      dockerfile: Dockerfile
+      args:
+        # "/" => el frontend llama al mismo origen y Nginx hace proxy al backend
+        VITE_API_URL: ${VITE_API_URL:-/}
+    image: jyp-technical-service-web:latest
+    container_name: jyp-web
+    restart: unless-stopped
+
+    ports:
+      - "${WEB_PORT:-8080}:80"
+
+    depends_on:
+      backend:
+        condition: service_healthy
+
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  jyp_uploads:
+    name: jyp_uploads

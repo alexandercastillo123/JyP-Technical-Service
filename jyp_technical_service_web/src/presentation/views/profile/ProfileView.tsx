@@ -7,7 +7,6 @@ import {
   Shield,
   Save,
   CheckCircle,
-  Building,
   Key,
   LogOut,
 } from 'lucide-react';
@@ -166,27 +165,14 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             </div>
           </div>
 
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '14px' }}>
-            <div className="form-group">
-              <label className="form-label">Documento DNI / RUC:</label>
-              <input
-                type="text"
-                value={dniRuc}
-                onChange={(e) => setDniRuc(e.target.value)}
-                className="form-input"
-              />
-            </div>
-
-            <div className="form-group">
-              <label className="form-label">Sede Asignada:</label>
-              <input
-                type="text"
-                disabled
-                value="J&P Sucursal Miraflores"
-                className="form-input"
-                style={{ opacity: 0.7 }}
-              />
-            </div>
+          <div className="form-group">
+            <label className="form-label">Documento DNI / RUC:</label>
+            <input
+              type="text"
+              value={dniRuc}
+              onChange={(e) => setDniRuc(e.target.value)}
+              className="form-input"
+            />
           </div>
 
           <div className="form-group">

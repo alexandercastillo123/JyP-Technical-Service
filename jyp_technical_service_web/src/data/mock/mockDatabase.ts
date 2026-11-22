@@ -80,6 +80,13 @@ class AppStore {
     this.listeners.forEach((fn) => fn());
   }
 
+  /** RNF-05: toda mutación fallida debe ser visible en el toast global. */
+  private reportarErrorMutacion(mensaje: string, error: unknown): void {
+    const detalle = (error as { message?: unknown } | null)?.message;
+    this.lastInfoMessage = detalle ? `${mensaje}: ${String(detalle)}` : mensaje;
+    this.notify();
+  }
+
   // ─── Tiempo real (Socket.IO) ──────────────────────────────────────────────
   /** Agrupa ráfagas de eventos (p. ej. ofertas consecutivas) en un solo refetch. */
   private debounced(key: string, fn: () => void, ms = 400) {
@@ -408,6 +415,16 @@ class AppStore {
     } catch {
       this.orders = [];
     }
+    // RF-01: el catálogo es público; si falla, dejamos la lista vacía sin
+    // bloquear el resto de la carga de la sesión del cliente.
+    try {
+      const res = await api.get<{ productos: any[] }>('/store/productos');
+      this.products = res.productos.map((p: any) =>
+        m.mapProduct({ ...p, sucursal_id: p.Sucursal_id ?? p.sucursal_id }),
+      );
+    } catch {
+      this.products = [];
+    }
   }
 
   private async loadTechnicianData() {
@@ -485,12 +502,46 @@ class AppStore {
   }
 
   // ─── Mutaciones: Servicios ────────────────────────────────────────────────
-  async updateServiceStatus(requestId: string, newStatus: ServiceRequest['status']) {
-    const updated = await api.put<any>(`/services/${requestId}/estado`, {
-      nuevo_estado: m.statusToBackend(newStatus),
-    });
+  async updateServiceStatus(
+    requestId: string,
+    newStatus: ServiceRequest['status'],
+    confirmadoPor: 'tecnico' | 'cliente' = 'tecnico',
+  ) {
+    const anterior = this.serviceRequests.find((r) => r.id === requestId)?.status;
+    if (anterior === newStatus) return;
+
+    // El backend exige pasar por EN_PUNTO. Encadenamos los estados intermedios
+    // para que un solo clic ("Diagnóstico") avance de forma válida.
+    const cadena: ServiceRequest['status'][] = [
+      'assigned', 'on_the_way', 'on_site', 'in_diagnosis', 'in_progress', 'completed',
+    ];
+    const idxActual = anterior ? cadena.indexOf(anterior) : -1;
+    const idxDestino = cadena.indexOf(newStatus);
+    const pasos = idxActual >= 0 && idxDestino > idxActual
+      ? cadena.slice(idxActual + 1, idxDestino + 1)
+      : [newStatus];
+
     const offers = this.serviceRequests.find((r) => r.id === requestId)?.offers ?? [];
-    this.upsertRequest(m.mapServiceRequest(updated, offers));
+    for (const estado of pasos) {
+      try {
+        const body: Record<string, unknown> = { nuevo_estado: m.statusToBackend(estado) };
+        // Auditoría del backend: se registra quién confirma el inicio (RF-03.3).
+        if (estado === 'in_progress') body.confirmado_por = confirmadoPor;
+        const updated = await api.put<any>(`/services/${requestId}/estado`, body);
+        this.upsertRequest(m.mapServiceRequest(updated, offers));
+      } catch (e) {
+        this.reportarErrorMutacion('No se pudo actualizar el estado del servicio', e);
+        throw e;
+      }
+    }
+    const etiquetas: Partial<Record<ServiceRequest['status'], string>> = {
+      on_the_way: 'En Camino',
+      on_site: 'En el Punto de Encuentro',
+      in_diagnosis: 'En Diagnóstico',
+      in_progress: 'Reparando',
+      completed: 'Finalizado',
+    };
+    this.lastInfoMessage = `Estado actualizado: ${etiquetas[newStatus] ?? newStatus}.`;
     this.notify();
   }
 
@@ -770,31 +821,57 @@ class AppStore {
 
   // ─── Mutaciones: Tienda ───────────────────────────────────────────────────
   async updateProductStock(productId: string, newStock: number) {
-    const res = await api.put<any>(`/store/products/${productId}`, {
-      stock: Math.max(0, newStock),
-    });
-    const updated = m.mapProduct(res.producto ?? res);
-    const idx = this.products.findIndex((p) => p.id === productId);
-    if (idx >= 0) this.products[idx] = updated;
-    this.notify();
+    try {
+      const res = await api.put<any>(`/store/products/${productId}`, {
+        stock: Math.max(0, newStock),
+      });
+      const updated = m.mapProduct(res.producto ?? res);
+      const idx = this.products.findIndex((p) => p.id === productId);
+      if (idx >= 0) this.products[idx] = updated;
+      this.notify();
+    } catch (e) {
+      this.reportarErrorMutacion('No se pudo actualizar el stock', e);
+      throw e;
+    }
   }
 
-  async createProduct(data: Omit<Product, 'id'>): Promise<Product> {
-    const res = await api.post<any>('/store/products', {
-      nombre: data.name,
-      categoria: data.categoryLabel || data.category,
-      precio: data.price,
-      stock: data.stock,
-      sku: data.sku || `SKU-${Date.now()}`,
-      descripcion: data.description,
-      marca: data.brand,
-      imagen_url: data.imageUrl || undefined,
-      garantia_meses: data.warrantyMonths,
-    });
-    const created = m.mapProduct(res.producto ?? res);
-    this.products.unshift(created);
-    this.notify();
-    return created;
+  /** Alta de producto con imagen obligatoria (multipart/form-data). */
+  async createProduct(data: Omit<Product, 'id'>, imagen: File): Promise<Product> {
+    const form = new FormData();
+    form.append('nombre', data.name);
+    form.append('categoria', data.categoryLabel || data.category);
+    form.append('precio', String(data.price));
+    form.append('precio_costo', String(data.costPrice));
+    form.append('stock', String(data.stock));
+    form.append('alerta_stock_min', String(data.minStockAlert));
+    form.append('sku', data.sku || `SKU-${Date.now()}`);
+    form.append('descripcion', data.description);
+    form.append('marca', data.brand);
+    form.append('garantia_meses', String(data.warrantyMonths));
+    form.append('imagen', imagen);
+
+    try {
+      const res = await api.postForm<any>('/store/products', form);
+      const created = m.mapProduct(res.producto ?? res);
+      this.products.unshift(created);
+      this.notify();
+      return created;
+    } catch (e) {
+      this.reportarErrorMutacion('No se pudo crear el producto', e);
+      throw e;
+    }
+  }
+
+  /** Baja lógica: el backend marca estado = 0 y conserva el historial. */
+  async deleteProduct(productId: string): Promise<void> {
+    try {
+      await api.delete(`/store/products/${productId}`);
+      this.products = this.products.filter((p) => p.id !== productId);
+      this.notify();
+    } catch (e) {
+      this.reportarErrorMutacion('No se pudo quitar el producto', e);
+      throw e;
+    }
   }
 
   /** Checkout real contra el backend (Culqi server-to-server o QR). */
@@ -804,6 +881,8 @@ class AppStore {
     deliveryType: 'pickup_store' | 'delivery_express';
     deliveryAddress?: string;
     paymentMethod: 'card' | 'yape' | 'cash';
+    /** Token de tarjeta generado por Culqi (solo cuando paymentMethod === 'card'). */
+    culqiToken?: string;
   }): Promise<Order> {
     const res = await api.post<any>('/store/checkout', {
       sucursal_id: Number(orderData.branchId),
@@ -816,6 +895,7 @@ class AppStore {
             ? 'CULQI_QR'
             : 'CONTRAENTREGA_EFECTIVO',
       direccion_entrega: orderData.deliveryAddress,
+      culqi_token: orderData.culqiToken,
       items: orderData.items.map((i) => ({
         producto_id: Number(i.productId),
         cantidad: i.quantity,
@@ -834,6 +914,37 @@ class AppStore {
     }
     this.notify();
     return order;
+  }
+
+  /** Configuración pública de Culqi (sin llave secreta) para el checkout. */
+  async getCulqiConfig(branchId: string): Promise<{
+    culqiPublicKey: string | null;
+    culqiEnabled: boolean;
+    acceptCard: boolean;
+    acceptQr: boolean;
+    acceptCash: boolean;
+    modo: 'real' | 'simulado';
+  }> {
+    const res = await api.get<any>(`/store/culqi/config?sucursal_id=${Number(branchId)}`);
+    return {
+      culqiPublicKey: res?.culqi_public_key ?? null,
+      culqiEnabled: Boolean(res?.culqi_habilitado),
+      acceptCard: Boolean(res?.acepta_culqi_online),
+      acceptQr: Boolean(res?.acepta_culqi_qr),
+      acceptCash: Boolean(res?.acepta_contraentrega),
+      modo: res?.modo === 'real' ? 'real' : 'simulado',
+    };
+  }
+
+  /** Consulta el estado actual de una orden (para sondear el pago por QR). */
+  async refreshOrder(orderId: string): Promise<Order> {
+    const res = await api.get<any>(`/store/orders/${orderId}`);
+    const updated = m.mapOrder(res);
+    const idx = this.orders.findIndex((o) => o.id === orderId);
+    if (idx >= 0) this.orders[idx] = updated;
+    else this.orders.unshift(updated);
+    this.notify();
+    return updated;
   }
 
   async updateOrderStatus(orderId: string, status: OrderStatus) {

@@ -171,7 +171,8 @@ const options = {
     },
     security: [{ bearerAuth: [] }],
   },
-  apis: ['./src/modules/**/*.routes.ts'],
+  // En desarrollo se leen los .ts; en la imagen Docker solo existe dist/.
+  apis: ['./src/modules/**/*.routes.ts', './dist/modules/**/*.routes.js'],
 };
 
 export const swaggerSpec = swaggerJsdoc(options);

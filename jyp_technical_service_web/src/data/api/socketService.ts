@@ -23,7 +23,9 @@ class SocketService {
     if (!token || this.socket?.connected) return;
     this.disconnect();
 
-    this.socket = io(API_ORIGIN, {
+    // API_ORIGIN vacío (VITE_API_URL="/") significa "mismo origen"; pasar
+    // undefined deja que Socket.IO use window.location correctamente.
+    this.socket = io(API_ORIGIN || undefined, {
       auth: { token },
       transports: ['websocket', 'polling'],
     });

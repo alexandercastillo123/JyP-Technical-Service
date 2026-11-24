@@ -56,7 +56,10 @@ class _RegisterClientScreenState extends ConsumerState<RegisterClientScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: const JypAppBar(title: 'Registro de Cliente'),
+      appBar: const JypAppBar(
+        title: 'Registro de Cliente',
+        fallbackRoute: '/account-type',
+      ),
       body: Container(
         decoration: const BoxDecoration(gradient: AppColors.gradientDark),
         child: SingleChildScrollView(
@@ -241,6 +244,20 @@ class _RegisterClientScreenState extends ConsumerState<RegisterClientScreen> {
                           }
                         }
                       : null,
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Text(
+                      '¿Ya tienes cuenta?',
+                      style: Theme.of(context).textTheme.bodyMedium,
+                    ),
+                    TextButton(
+                      onPressed: () => context.go('/login'),
+                      child: const Text('Iniciar sesión'),
+                    ),
+                  ],
                 ),
                 const SizedBox(height: 20),
               ],

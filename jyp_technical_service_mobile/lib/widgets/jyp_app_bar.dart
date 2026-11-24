@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 import '../theme/app_theme.dart';
 
 class JypAppBar extends StatelessWidget implements PreferredSizeWidget {
@@ -7,6 +8,10 @@ class JypAppBar extends StatelessWidget implements PreferredSizeWidget {
   final bool showBackButton;
   final Widget? leading;
 
+  /// Ruta de escape cuando la pantalla se abrió como ruta inicial (deep link,
+  /// notificación) y no hay stack al que hacer pop.
+  final String? fallbackRoute;
+
   const JypAppBar({
     super.key,
     required this.title,
@@ -14,6 +19,7 @@ class JypAppBar extends StatelessWidget implements PreferredSizeWidget {
     bool? showBack,
     bool? showBackButton,
     this.leading,
+    this.fallbackRoute,
   }) : showBackButton = showBack ?? showBackButton ?? true;
 
   @override
@@ -26,7 +32,14 @@ class JypAppBar extends StatelessWidget implements PreferredSizeWidget {
       leading: showBackButton
           ? leading ??
               IconButton(
-                onPressed: () => Navigator.of(context).maybePop(),
+                onPressed: () {
+                  final navigator = Navigator.of(context);
+                  if (navigator.canPop()) {
+                    navigator.pop();
+                  } else if (fallbackRoute != null) {
+                    context.go(fallbackRoute!);
+                  }
+                },
                 icon: Container(
                   width: 40,
                   height: 40,

@@ -345,6 +345,7 @@ Branch branchFromBackend(Map<String, dynamic> j) {
     isOpen: j['esta_abierta'] == 1 || j['esta_abierta'] == true,
     latitude: parseDouble(j['latitud']),
     longitude: parseDouble(j['longitud']),
+    deliveryBaseFee: parseDouble(j['costo_envio_base']),
   );
 }
 
@@ -459,7 +460,17 @@ Order orderFromBackend(Map<String, dynamic> j) {
     deliveryAddress: j['direccion_entrega'] as String?,
     status: orderStatusFromBackend(j['estado'] as String?),
     createdAt: parseDate(j['creado_en']),
+    orderNumber: _nullableString(j['numero_pedido']),
+    culqiChargeId: _nullableString(j['culqi_charge_id']),
+    culqiStatus: _nullableString(j['culqi_status']),
+    qrData: _nullableString(j['qr_data']),
   );
+}
+
+String? _nullableString(dynamic value) {
+  if (value == null) return null;
+  final text = value.toString().trim();
+  return text.isEmpty ? null : text;
 }
 
 // ─── Técnico (billetera) ──────────────────────────────────────

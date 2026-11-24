@@ -61,7 +61,10 @@ class _ResetPasswordScreenState extends ConsumerState<ResetPasswordScreen> {
     final isLoading = ref.watch(authProvider).isLoading;
 
     return Scaffold(
-      appBar: const JypAppBar(title: 'Nueva Contraseña'),
+      appBar: const JypAppBar(
+        title: 'Nueva Contraseña',
+        fallbackRoute: '/login',
+      ),
       body: Container(
         decoration: const BoxDecoration(gradient: AppColors.gradientDark),
         child: Padding(

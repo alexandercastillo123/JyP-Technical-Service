@@ -66,7 +66,13 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                 children: [
                   const SizedBox(height: 10),
                   IconButton(
-                    onPressed: () => context.pop(),
+                    onPressed: () {
+                      if (context.canPop()) {
+                        context.pop();
+                      } else {
+                        context.go('/account-type');
+                      }
+                    },
                     icon: Container(
                       width: 40,
                       height: 40,

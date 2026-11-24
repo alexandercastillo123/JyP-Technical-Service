@@ -10,6 +10,7 @@ class JypTextField extends StatefulWidget {
   final Widget? suffixIcon;
   final String? Function(String?)? validator;
   final void Function(String)? onChanged;
+  final TextInputAction? textInputAction;
   final int maxLines;
   final bool readOnly;
   final VoidCallback? onTap;
@@ -25,6 +26,7 @@ class JypTextField extends StatefulWidget {
     this.suffixIcon,
     this.validator,
     this.onChanged,
+    this.textInputAction,
     this.maxLines = 1,
     this.readOnly = false,
     this.onTap,
@@ -51,6 +53,7 @@ class _JypTextFieldState extends State<JypTextField> {
       keyboardType: widget.keyboardType,
       validator: widget.validator,
       onChanged: widget.onChanged,
+      textInputAction: widget.textInputAction,
       maxLines: widget.obscureText ? 1 : widget.maxLines,
       readOnly: widget.readOnly,
       onTap: widget.onTap,

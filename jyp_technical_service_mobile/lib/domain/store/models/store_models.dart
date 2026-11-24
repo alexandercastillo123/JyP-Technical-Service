@@ -12,6 +12,10 @@ class Branch {
   final double latitude;
   final double longitude;
 
+  /// `Sucursal.costo_envio_base` del backend: la tienda define el costo de
+  /// envío (regla F-10). La app nunca lo inventa ni lo cobra distinto.
+  final double deliveryBaseFee;
+
   const Branch({
     required this.id,
     required this.name,
@@ -25,6 +29,7 @@ class Branch {
     this.isOpen = true,
     required this.latitude,
     required this.longitude,
+    this.deliveryBaseFee = 0.0,
   });
 }
 
@@ -79,6 +84,32 @@ class CartItem {
       quantity: quantity ?? this.quantity,
     );
   }
+}
+
+/// Configuración pública de Culqi devuelta por `GET /store/culqi/config`.
+/// Nunca contiene la llave secreta: solo la llave pública de la sucursal (o
+/// el fallback global del backend) y los métodos habilitados.
+class CulqiConfig {
+  final String? publicKey;
+  final bool enabled;
+  final bool acceptCard;
+  final bool acceptQr;
+  final bool acceptCash;
+  final String? qrUrl;
+  final bool simulated;
+
+  const CulqiConfig({
+    this.publicKey,
+    this.enabled = true,
+    this.acceptCard = true,
+    this.acceptQr = true,
+    this.acceptCash = true,
+    this.qrUrl,
+    this.simulated = false,
+  });
+
+  /// En modo prueba el backend no cobra en Culqi y acepta tarjetas de prueba.
+  bool get isTestMode => simulated || (publicKey ?? '').startsWith('pk_test_');
 }
 
 enum OrderStatus {
@@ -147,6 +178,13 @@ class Order {
   final OrderStatus status;
   final DateTime createdAt;
 
+  /// Metadatos devueltos por el checkout de Culqi.
+  final String? orderNumber;
+  final String? culqiChargeId;
+  final String? culqiStatus;
+  /// QR de Culqi Orders (URL, data URI o payload en modo simulado).
+  final String? qrData;
+
   const Order({
     required this.id,
     required this.clientId,
@@ -163,9 +201,21 @@ class Order {
     this.deliveryAddress,
     this.status = OrderStatus.confirmed,
     required this.createdAt,
+    this.orderNumber,
+    this.culqiChargeId,
+    this.culqiStatus,
+    this.qrData,
   });
 
-  Order copyWith({OrderStatus? status}) {
+  /// El pago por QR sigue pendiente hasta que Culqi envía el webhook.
+  bool get isAwaitingQrPayment =>
+      paymentMethod == PaymentMethod.yapePlin && status == OrderStatus.pending;
+
+  Order copyWith({
+    OrderStatus? status,
+    String? culqiStatus,
+    String? qrData,
+  }) {
     return Order(
       id: id,
       clientId: clientId,
@@ -182,6 +232,10 @@ class Order {
       deliveryAddress: deliveryAddress,
       status: status ?? this.status,
       createdAt: createdAt,
+      orderNumber: orderNumber,
+      culqiChargeId: culqiChargeId,
+      culqiStatus: culqiStatus ?? this.culqiStatus,
+      qrData: qrData ?? this.qrData,
     );
   }
 }

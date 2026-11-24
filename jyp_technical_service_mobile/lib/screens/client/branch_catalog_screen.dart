@@ -22,15 +22,6 @@ class _BranchCatalogScreenState extends ConsumerState<BranchCatalogScreen> {
   final _searchController = TextEditingController();
   String _selectedCategory = 'Todos';
 
-  final List<String> _categories = [
-    'Todos',
-    'RAM',
-    'Almacenamiento',
-    'Fuentes',
-    'Coolers',
-    'Accesorios',
-  ];
-
   @override
   void dispose() {
     _searchController.dispose();
@@ -41,30 +32,46 @@ class _BranchCatalogScreenState extends ConsumerState<BranchCatalogScreen> {
   Widget build(BuildContext context) {
     final storeState = ref.watch(storeProvider);
     final cartState = ref.watch(cartProvider);
+    final productsAsync = ref.watch(branchProductsProvider(widget.branchId));
 
-    if (storeState.branches.isEmpty) {
+    Branch? branch;
+    for (final b in storeState.branches) {
+      if (b.id == widget.branchId) {
+        branch = b;
+        break;
+      }
+    }
+
+    if (branch == null) {
       return Scaffold(
         appBar: const JypAppBar(title: 'Catálogo de sucursal'),
-        body: const EmptyState(
-          icon: Icons.storefront_outlined,
-          title: 'Sucursal no disponible',
-          subtitle: 'No se encontró la información de esta sucursal. Inténtalo de nuevo.',
-        ),
+        body: storeState.isLoading
+            ? const Center(child: CircularProgressIndicator())
+            : EmptyState(
+                icon: Icons.storefront_outlined,
+                title: 'Sucursal no disponible',
+                subtitle: 'No se encontró la información de esta sucursal.',
+                buttonLabel: 'Ver sucursales',
+                onButton: () => context.go('/client/branches'),
+              ),
       );
     }
 
-    final branch = storeState.branches.firstWhere(
-      (b) => b.id == widget.branchId,
-      orElse: () => storeState.branches.first,
-    );
+    // Las categorías salen de los productos reales de la sucursal; antes
+    // eran una lista fija que no coincidía con las del backend.
+    final products = productsAsync.value ?? [];
+    final categories = <String>{'Todos', ...products.map((p) => p.category)}
+        .toList()
+      ..sort();
+    final selectedCategory =
+        categories.contains(_selectedCategory) ? _selectedCategory : 'Todos';
 
-    final filteredProducts = storeState.products.where((p) {
-      final matchesBranch = p.branchId == widget.branchId || widget.branchId.isEmpty;
-      final matchesCat = _selectedCategory == 'Todos' ||
-          p.category.toLowerCase() == _selectedCategory.toLowerCase();
+    final filteredProducts = products.where((p) {
+      final matchesCat = selectedCategory == 'Todos' ||
+          p.category.toLowerCase() == selectedCategory.toLowerCase();
       final matchesSearch = _searchController.text.isEmpty ||
           p.name.toLowerCase().contains(_searchController.text.toLowerCase());
-      return matchesBranch && matchesCat && matchesSearch;
+      return matchesCat && matchesSearch;
     }).toList();
 
     return Scaffold(
@@ -192,10 +199,10 @@ class _BranchCatalogScreenState extends ConsumerState<BranchCatalogScreen> {
               child: ListView.builder(
                 scrollDirection: Axis.horizontal,
                 padding: const EdgeInsets.symmetric(horizontal: 16),
-                itemCount: _categories.length,
+                itemCount: categories.length,
                 itemBuilder: (context, i) {
-                  final cat = _categories[i];
-                  final isSelected = _selectedCategory == cat;
+                  final cat = categories[i];
+                  final isSelected = selectedCategory == cat;
                   return Padding(
                     padding: const EdgeInsets.only(right: 8),
                     child: ChoiceChip(
@@ -220,15 +227,28 @@ class _BranchCatalogScreenState extends ConsumerState<BranchCatalogScreen> {
 
             // Product Grid
             Expanded(
-              child: filteredProducts.isEmpty
-                  ? const Center(
-                      child: EmptyState(
-                        title: 'No se encontraron productos',
-                        subtitle: 'Prueba cambiando los filtros de categoría o búsqueda',
-                        icon: Icons.inventory_2_outlined,
-                      ),
-                    )
-                  : GridView.builder(
+              child: productsAsync.isLoading
+                  ? const Center(child: CircularProgressIndicator())
+                  : productsAsync.hasError
+                      ? Center(
+                          child: EmptyState(
+                            icon: Icons.error_outline,
+                            title: 'No se pudo cargar el catálogo',
+                            subtitle: '${productsAsync.error}',
+                            buttonLabel: 'Reintentar',
+                            onButton: () => ref.invalidate(
+                                branchProductsProvider(widget.branchId)),
+                          ),
+                        )
+                      : filteredProducts.isEmpty
+                      ? const Center(
+                          child: EmptyState(
+                            title: 'No se encontraron productos',
+                            subtitle: 'Esta sucursal aún no tiene productos o no coinciden con los filtros.',
+                            icon: Icons.inventory_2_outlined,
+                          ),
+                        )
+                      : GridView.builder(
                       padding: const EdgeInsets.all(16),
                       gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
                         crossAxisCount: 2,

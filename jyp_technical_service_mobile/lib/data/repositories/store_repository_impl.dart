@@ -53,7 +53,32 @@ class StoreRepositoryImpl implements IStoreRepository {
   }
 
   @override
-  Future<Order> createOrder(Order order) async {
+  Future<CulqiConfig> getCulqiConfig(String branchId) async {
+    final res = await _api.get<Map<String, dynamic>>(
+      '/store/culqi/config',
+      query: {'sucursal_id': int.tryParse(branchId) ?? 0},
+    );
+    final data = res.data ?? <String, dynamic>{};
+    final publicKey = parseString(data['culqi_public_key']);
+    final qrUrl = parseString(data['qr_url']);
+
+    return CulqiConfig(
+      publicKey: publicKey.isEmpty ? null : publicKey,
+      enabled: _esVerdadero(data['culqi_habilitado']),
+      acceptCard: _esVerdadero(data['acepta_culqi_online']),
+      acceptQr: _esVerdadero(data['acepta_culqi_qr']),
+      acceptCash: _esVerdadero(data['acepta_contraentrega']),
+      qrUrl: qrUrl.isEmpty ? null : qrUrl,
+      simulated: data['modo'] == 'simulado',
+    );
+  }
+
+  /// El backend serializa estos flags como bool, pero las filas antiguas de BD
+  /// pueden llegar como 1/0: aceptamos ambas representaciones.
+  bool _esVerdadero(dynamic value) => value == true || value == 1;
+
+  @override
+  Future<Order> createOrder(Order order, {String? culqiToken}) async {
     final res = await _api.post<Map<String, dynamic>>(
       '/store/checkout',
       data: {
@@ -63,7 +88,12 @@ class StoreRepositoryImpl implements IStoreRepository {
             ? 'CULQI_ONLINE'
             : order.paymentMethod == PaymentMethod.yapePlin
                 ? 'CULQI_QR'
-                : 'CONTRAENTREGA_EFECTIVO',
+                : order.paymentMethod == PaymentMethod.storePickup
+                    ? 'CONTRAENTREGA_POS'
+                    : 'CONTRAENTREGA_EFECTIVO',
+        // Solo el token viaja al backend; los datos de tarjeta nunca.
+        if (culqiToken != null && culqiToken.isNotEmpty)
+          'culqi_token': culqiToken,
         if (order.deliveryAddress != null && order.deliveryAddress!.isNotEmpty)
           'direccion_entrega': order.deliveryAddress,
         'items': order.items

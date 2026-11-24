@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import '../application/providers.dart';
 import '../screens/auth/splash_screen.dart';
 import '../screens/auth/account_type_screen.dart';
 import '../screens/auth/login_screen.dart';
@@ -14,6 +15,7 @@ import '../screens/client/branch_list_screen.dart';
 import '../screens/client/branch_catalog_screen.dart';
 import '../screens/client/cart_screen.dart';
 import '../screens/client/checkout_screen.dart';
+import '../screens/client/culqi_card_screen.dart';
 import '../screens/client/order_confirmed_screen.dart';
 import '../screens/client/order_detail_screen.dart';
 import '../screens/client/order_history_screen.dart';
@@ -138,9 +140,26 @@ class AppRouter {
         builder: (context, state) => const CheckoutScreen(),
       ),
       GoRoute(
+        path: '/client/payment/card',
+        name: 'culqiCard',
+        builder: (context, state) {
+          final args = state.extra is Map
+              ? (state.extra as Map).cast<String, dynamic>()
+              : <String, dynamic>{};
+          return CulqiCardScreen(
+            amount: double.tryParse(args['amount']?.toString() ?? '') ?? 0,
+            email: args['email']?.toString() ?? '',
+            publicKey: args['publicKey']?.toString(),
+            isTestMode: args['isTestMode'] == true,
+          );
+        },
+      ),
+      GoRoute(
         path: '/client/order-confirmed',
         name: 'orderConfirmed',
-        builder: (context, state) => const OrderConfirmedScreen(),
+        builder: (context, state) => OrderConfirmedScreen(
+          order: state.extra is Order ? state.extra as Order : null,
+        ),
       ),
       GoRoute(
         path: '/client/orders',
@@ -368,3 +387,4 @@ class AppRouter {
     ),
   );
 }
+

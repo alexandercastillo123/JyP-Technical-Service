@@ -51,19 +51,38 @@ class StoreController extends StateNotifier<StoreState> {
 
   Future<void> init() async {
     state = state.copyWith(isLoading: true, error: null);
+
+    // Cada bloque falla de forma independiente: si no hay sesión,
+    // `/orders/my-orders` responde 401 pero el catálogo de sucursales y
+    // productos (público) debe seguir disponible.
+    List<Branch> branches = state.branches;
+    List<Product> products = state.products;
+    List<Order> orders = state.clientOrders;
+    final errores = <String>[];
+
     try {
-      final branches = await _repository.getBranches();
-      final products = await _repository.getProducts();
-      final orders = await _repository.getOrdersForClient('');
-      state = state.copyWith(
-        branches: branches,
-        products: products,
-        clientOrders: orders,
-        isLoading: false,
-      );
+      branches = await _repository.getBranches();
     } catch (e) {
-      state = state.copyWith(isLoading: false, error: e.toString());
+      errores.add('No se pudieron cargar las sucursales: $e');
     }
+    try {
+      products = await _repository.getProducts();
+    } catch (e) {
+      errores.add('No se pudieron cargar los productos: $e');
+    }
+    try {
+      orders = await _repository.getOrdersForClient('');
+    } catch (_) {
+      // Requiere JWT; una visita sin sesión simplemente no tiene pedidos.
+    }
+
+    state = state.copyWith(
+      branches: branches,
+      products: products,
+      clientOrders: orders,
+      isLoading: false,
+      error: errores.isEmpty ? null : errores.join('\n'),
+    );
   }
 
   void filterCategory(String category) {

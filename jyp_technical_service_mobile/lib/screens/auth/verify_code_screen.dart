@@ -76,7 +76,10 @@ class _VerifyCodeScreenState extends ConsumerState<VerifyCodeScreen> {
     );
 
     return Scaffold(
-      appBar: const JypAppBar(title: 'Verificar Código'),
+      appBar: const JypAppBar(
+        title: 'Verificar Código',
+        fallbackRoute: '/login',
+      ),
       body: Container(
         decoration: const BoxDecoration(gradient: AppColors.gradientDark),
         child: Padding(

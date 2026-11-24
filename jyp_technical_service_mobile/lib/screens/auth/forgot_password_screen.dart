@@ -44,7 +44,10 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
     final isLoading = ref.watch(authProvider).isLoading;
 
     return Scaffold(
-      appBar: const JypAppBar(title: 'Recuperar Contraseña'),
+      appBar: const JypAppBar(
+        title: 'Recuperar Contraseña',
+        fallbackRoute: '/login',
+      ),
       body: Container(
         decoration: const BoxDecoration(gradient: AppColors.gradientDark),
         child: Padding(

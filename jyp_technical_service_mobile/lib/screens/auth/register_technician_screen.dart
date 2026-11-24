@@ -130,7 +130,10 @@ class _RegisterTechnicianScreenState extends ConsumerState<RegisterTechnicianScr
     final specialtiesAsync = ref.watch(specialtiesCatalogProvider);
 
     return Scaffold(
-      appBar: const JypAppBar(title: 'Registro de Técnico'),
+      appBar: const JypAppBar(
+        title: 'Registro de Técnico',
+        fallbackRoute: '/account-type',
+      ),
       body: Container(
         decoration: const BoxDecoration(gradient: AppColors.gradientDark),
         child: SingleChildScrollView(

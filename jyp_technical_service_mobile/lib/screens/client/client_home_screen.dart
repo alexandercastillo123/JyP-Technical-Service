@@ -73,6 +73,7 @@ class _ClientDashboard extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final storeState = ref.watch(storeProvider);
     return Scaffold(
       backgroundColor: AppColors.bgDark,
       body: CustomScrollView(
@@ -237,29 +238,31 @@ class _ClientDashboard extends ConsumerWidget {
                   ),
                 ),
                 const SizedBox(height: 28),
-                // Nearby branches
+                // Sucursales reales del backend
                 SectionHeader(
                   title: 'Sucursales cercanas',
-                  actionLabel: 'Ver mapa',
+                  actionLabel: 'Ver todas',
                   onAction: () => context.push('/client/branches'),
                 ),
                 const SizedBox(height: 16),
-                ...List.generate(
-                    3,
-                    (i) => Padding(
+                if (storeState.branches.isEmpty)
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 12),
+                    child: Text('No hay sucursales disponibles.'),
+                  )
+                else
+                  ...storeState.branches.take(3).map(
+                        (branch) => Padding(
                           padding: const EdgeInsets.only(bottom: 12),
                           child: _BranchCard(
-                            name: [
-                              'J&P Miraflores',
-                              'J&P San Isidro',
-                              'J&P Surco'
-                            ][i],
-                            distance: ['0.5 km', '1.2 km', '2.1 km'][i],
-                            rating: [4.8, 4.5, 4.7][i],
-                            onTap: () => context
-                                .push('/client/branches/miraflores/catalog'),
+                            name: branch.name,
+                            detail: '${branch.district} · ${branch.address}',
+                            rating: branch.rating,
+                            onTap: () => context.push(
+                                '/client/branches/${branch.id}/catalog'),
                           ),
-                        )),
+                        ),
+                      ),
                 const SizedBox(height: 100),
               ]),
             ),
@@ -655,12 +658,12 @@ class _ServiceChip extends StatelessWidget {
 
 class _BranchCard extends StatelessWidget {
   final String name;
-  final String distance;
+  final String detail;
   final double rating;
   final VoidCallback onTap;
   const _BranchCard(
       {required this.name,
-      required this.distance,
+      required this.detail,
       required this.rating,
       required this.onTap});
 
@@ -691,7 +694,13 @@ class _BranchCard extends StatelessWidget {
                   const SizedBox(width: 12),
                   const Icon(Icons.location_on_outlined,
                       size: 12, color: AppColors.textMuted),
-                  Text(distance, style: Theme.of(context).textTheme.bodySmall),
+                  const SizedBox(width: 4),
+                  Flexible(
+                    child: Text(detail,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.bodySmall),
+                  ),
                 ]),
               ])),
           const Icon(Icons.arrow_forward_ios_rounded,

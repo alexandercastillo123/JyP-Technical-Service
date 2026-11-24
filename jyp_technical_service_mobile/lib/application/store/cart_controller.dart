@@ -10,7 +10,7 @@ class CartState {
 
   const CartState({
     this.items = const [],
-    this.deliveryFee = 12.00,
+    this.deliveryFee = 0.0,
     this.isLoading = false,
     this.error,
   });
@@ -84,6 +84,8 @@ class CartController extends StateNotifier<CartState> {
     required PaymentMethod paymentMethod,
     required bool isDelivery,
     String? deliveryAddress,
+    String? culqiToken,
+    double? deliveryFee,
   }) async {
     if (state.items.isEmpty) return null;
     state = state.copyWith(isLoading: true, error: null);
@@ -98,15 +100,19 @@ class CartController extends StateNotifier<CartState> {
         branchName: state.items.first.product.branchName,
         items: List.from(state.items),
         subtotal: state.subtotal,
-        deliveryFee: isDelivery ? state.deliveryFee : 0.0,
-        total: state.subtotal + (isDelivery ? state.deliveryFee : 0.0),
+        deliveryFee: isDelivery ? (deliveryFee ?? state.deliveryFee) : 0.0,
+        total: state.subtotal +
+            (isDelivery ? (deliveryFee ?? state.deliveryFee) : 0.0),
         paymentMethod: paymentMethod,
         isDelivery: isDelivery,
         deliveryAddress: deliveryAddress,
         createdAt: DateTime.now(),
       );
 
-      final created = await _storeRepository.createOrder(order);
+      final created = await _storeRepository.createOrder(
+        order,
+        culqiToken: culqiToken,
+      );
       clearCart();
       state = state.copyWith(isLoading: false);
       return created;

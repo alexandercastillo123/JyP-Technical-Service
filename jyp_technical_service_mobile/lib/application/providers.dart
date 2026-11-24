@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 // Domain Interfaces
 import '../domain/auth/repositories/auth_repository.dart';
+import '../domain/store/models/store_models.dart';
 import '../domain/services/models/service_models.dart';
 import '../domain/services/repositories/service_repository.dart';
 import '../domain/appointments/repositories/appointment_repository.dart';
@@ -16,6 +17,7 @@ import '../domain/incidents/repositories/incident_repository.dart';
 // Data Implementations (API)
 import '../data/api/api_client.dart';
 import '../data/api/api_mappers.dart';
+import '../data/api/culqi_token_service.dart';
 import '../data/api/socket_service.dart';
 import '../data/repositories/auth_repository_impl.dart';
 import '../data/repositories/service_repository_impl.dart';
@@ -57,6 +59,11 @@ export 'notifications/notifications_controller.dart';
 // ─── Core Services ────────────────────────────────────────────
 final apiClientProvider = Provider<ApiClient>((ref) => ApiClient());
 
+/// Tokenización de tarjeta contra Culqi (llave pública, sin SDK).
+final culqiTokenServiceProvider = Provider<CulqiTokenService>((ref) {
+  return CulqiTokenService();
+});
+
 final socketServiceProvider = Provider<SocketService>((ref) {
   final service = SocketService();
   ref.onDispose(service.dispose);
@@ -84,6 +91,41 @@ final appointmentRepositoryProvider = Provider<IAppointmentRepository>((ref) {
 
 final storeRepositoryProvider = Provider<IStoreRepository>((ref) {
   return StoreRepositoryImpl(api: ref.watch(apiClientProvider));
+});
+
+/// Configuración pública de Culqi por sucursal (`GET /store/culqi/config`).
+/// Con `branchId` vacío no hay métodos disponibles (carrito vacío).
+final culqiConfigProvider = FutureProvider.family<CulqiConfig, String>((ref, branchId) {
+  if (branchId.isEmpty) {
+    return Future.value(const CulqiConfig(
+      enabled: false,
+      acceptCard: false,
+      acceptQr: false,
+      acceptCash: false,
+    ));
+  }
+  return ref.watch(storeRepositoryProvider).getCulqiConfig(branchId);
+});
+
+/// Costo de envío definido por la sucursal (`Sucursal.costo_envio_base`).
+/// Se usa en carrito y checkout para mostrar el mismo monto que cobrará el
+/// backend. Sin sucursal (carrito vacío) o si falla la carga, es 0.
+final branchDeliveryFeeProvider = FutureProvider.family<double, String>((ref, branchId) {
+  if (branchId.isEmpty) return Future.value(0.0);
+  return ref
+      .watch(storeRepositoryProvider)
+      .getBranchById(branchId)
+      .then((branch) => branch.deliveryBaseFee)
+      .catchError((_) => 0.0);
+});
+
+/// Productos de una sucursal (`GET /store/productos?sucursal_id=...`).
+/// El catálogo del cliente consulta por sucursal en vez de cargar todo y
+/// filtrar localmente con un ID que puede no existir.
+final branchProductsProvider =
+    FutureProvider.family<List<Product>, String>((ref, branchId) {
+  if (branchId.isEmpty) return Future.value(const <Product>[]);
+  return ref.watch(storeRepositoryProvider).getProducts(branchId: branchId);
 });
 
 final chatRepositoryProvider = Provider<IChatRepository>((ref) {

@@ -41,7 +41,10 @@ class _RegisterBranchScreenState extends ConsumerState<RegisterBranchScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: const JypAppBar(title: 'Registro de Tienda / Sucursal'),
+      appBar: const JypAppBar(
+        title: 'Registro de Tienda / Sucursal',
+        fallbackRoute: '/account-type',
+      ),
       body: Container(
         decoration: const BoxDecoration(gradient: AppColors.gradientDark),
         child: SingleChildScrollView(

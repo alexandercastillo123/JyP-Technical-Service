@@ -13,6 +13,11 @@ class CartScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final cartState = ref.watch(cartProvider);
     final cartNotifier = ref.read(cartProvider.notifier);
+    final branchId = cartState.items.isEmpty
+        ? ''
+        : cartState.items.first.product.branchId;
+    final deliveryFee =
+        ref.watch(branchDeliveryFeeProvider(branchId)).value ?? 0.0;
 
     return Scaffold(
       appBar: JypAppBar(
@@ -145,7 +150,7 @@ class CartScreen extends ConsumerWidget {
                             mainAxisAlignment: MainAxisAlignment.spaceBetween,
                             children: [
                               const Text('Costo de Envío', style: TextStyle(color: AppColors.textMuted)),
-                              Text(Formatters.formatCurrency(cartState.deliveryFee)),
+                              Text(Formatters.formatCurrency(deliveryFee)),
                             ],
                           ),
                           const SizedBox(height: 12),
@@ -159,7 +164,8 @@ class CartScreen extends ConsumerWidget {
                                         fontWeight: FontWeight.bold,
                                       )),
                               Text(
-                                Formatters.formatCurrency(cartState.total),
+                                Formatters.formatCurrency(
+                                    cartState.subtotal + deliveryFee),
                                 style: const TextStyle(
                                   color: AppColors.primary,
                                   fontWeight: FontWeight.w800,

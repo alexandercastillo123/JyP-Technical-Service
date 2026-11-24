@@ -12,7 +12,7 @@ class AccountTypeScreen extends StatelessWidget {
       body: Container(
         decoration: const BoxDecoration(gradient: AppColors.gradientDark),
         child: SafeArea(
-          child: Padding(
+          child: SingleChildScrollView(
             padding: const EdgeInsets.all(24),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -76,7 +76,7 @@ class AccountTypeScreen extends StatelessWidget {
                   color: AppColors.branchColor,
                   onTap: () => context.push('/register/branch'),
                 ),
-                const Spacer(),
+                const SizedBox(height: 24),
                 Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [

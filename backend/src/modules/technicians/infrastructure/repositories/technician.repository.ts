@@ -11,6 +11,7 @@ import {
   TecnicoConDetalle,
   TarifaTecnico,
   TecnicoStats,
+  TechnicianProfessionalProfile,
 } from '../../domain/entities/technician.entity';
 
 export class TechnicianRepository implements ITechnicianRepository {
@@ -506,6 +507,111 @@ export class TechnicianRepository implements ITechnicianRepository {
       tasa_aceptacion: Number(r.tasa_aceptacion || 0),
       saldo_billetera: Number(saldoRows[0]?.saldo_billetera || 0),
       ganancias_totales: Number(saldoRows[0]?.ganancias_totales || 0),
+    };
+  }
+
+  /**
+   * SPEC-QA-WEB-002 / RF-01: perfil profesional del técnico autenticado.
+   * Agrega en una sola lectura los datos profesionales que antes estaban
+   * hardcodeados en la web. No expone la clave del usuario.
+   */
+  async getProfessionalProfile(usuario_id: number): Promise<TechnicianProfessionalProfile> {
+    const tecnicoId = await this.getTechnicianIdByUserId(usuario_id);
+    const [rows] = await pool.query<RowDataPacket[]>(
+      `SELECT t.id AS tecnico_id, t.Usuario_id AS usuario_id,
+              u.nombre_completo, u.avatar_url, u.documento_entidad, u.correo,
+              u.telefono, u.distrito,
+              u.estado_revision_admin AS verification_status,
+              u.calificacion_promedio AS rating, u.total_calificaciones,
+              t.tipo_vinculo, t.Sucursal_id AS sucursal_id, s.nombre AS sucursal_nombre,
+              t.nivel_prestigio_academico AS academic_prestige,
+              t.explicacion_experiencia AS experiencia_descripcion,
+              t.disponible, t.radio_cobertura_km, t.total_servicios_completados,
+              t.total_entregas_a_tiempo
+       FROM Tecnico t
+       JOIN Usuario u ON u.id = t.Usuario_id
+       LEFT JOIN Sucursal s ON s.id = t.Sucursal_id
+       WHERE t.id = ? AND t.Usuario_id = ?`,
+      [tecnicoId, usuario_id]
+    );
+    if (rows.length === 0) {
+      throw { statusCode: 403, message: 'El usuario no tiene perfil de técnico registrado.' };
+    }
+    const r = rows[0];
+
+    // La vista de estadísticas es complementaria: si no existe, el perfil sigue respondiendo.
+    let tasaAceptacion: number | null = null;
+    try {
+      const [statsRows] = await pool.query<RowDataPacket[]>(
+        'SELECT tasa_aceptacion FROM vw_tecnico_stats WHERE usuario_id = ?',
+        [usuario_id]
+      );
+      if (statsRows.length > 0 && statsRows[0].tasa_aceptacion != null) {
+        tasaAceptacion = Number(statsRows[0].tasa_aceptacion);
+      }
+    } catch {
+      /* vw_tecnico_stats es opcional */
+    }
+
+    const totalCompletados = Number(r.total_servicios_completados || 0);
+    const onTimeRate = totalCompletados > 0
+      ? Number(((Number(r.total_entregas_a_tiempo || 0) / totalCompletados) * 100).toFixed(1))
+      : null;
+    const totalCalificaciones = Number(r.total_calificaciones || 0);
+
+    const tarifas = await this.getTarifas(usuario_id);
+    const [certRows] = await pool.query<RowDataPacket[]>(
+      `SELECT id, titulo, institucion, nivel_prestigio, documento_url, fecha_emision, estado_revision
+       FROM CertificadoTecnico
+       WHERE Tecnico_id = ?
+       ORDER BY id DESC`,
+      [tecnicoId]
+    );
+
+    return {
+      tecnico_id: Number(r.tecnico_id),
+      usuario_id: Number(r.usuario_id),
+      nombre_completo: String(r.nombre_completo ?? ''),
+      avatar_url: r.avatar_url ?? null,
+      documento_entidad: r.documento_entidad ?? null,
+      correo: r.correo ?? null,
+      telefono: r.telefono ?? null,
+      distrito: r.distrito ?? null,
+      verification_status: r.verification_status as TechnicianProfessionalProfile['verification_status'],
+      tipo_vinculo: (r.tipo_vinculo as TechnicianProfessionalProfile['tipo_vinculo']) ?? null,
+      sucursal_id: r.sucursal_id ?? null,
+      sucursal_nombre: r.sucursal_nombre ?? null,
+      academic_prestige: r.academic_prestige ?? null,
+      experiencia_descripcion: r.experiencia_descripcion ?? null,
+      disponible: Boolean(r.disponible),
+      radio_cobertura_km: Number(r.radio_cobertura_km || 0),
+      // Sin reseñas el promedio por defecto de BD (5.00) no es un dato real.
+      rating: totalCalificaciones > 0 && r.rating != null ? Number(r.rating) : null,
+      total_calificaciones: totalCalificaciones,
+      total_servicios_completados: totalCompletados,
+      on_time_rate: onTimeRate,
+      tasa_aceptacion: tasaAceptacion,
+      especialidades: tarifas
+        .filter((t) => t.activo)
+        .map((t) => ({
+          especialidad_id: t.especialidad_id,
+          nombre: t.especialidad_nombre ?? '',
+          categoria_id: t.categoria_id,
+          precio_base_tecnico: Number(t.precio_base_tecnico),
+          tiempo_estimado_minutos: Number(t.tiempo_estimado_minutos),
+          anios_experiencia: Number(t.anios_experiencia),
+        })),
+      certificados: certRows.map((c) => ({
+        id: Number(c.id),
+        titulo: String(c.titulo ?? ''),
+        institucion: String(c.institucion ?? ''),
+        nivel_prestigio: c.nivel_prestigio ?? undefined,
+        documento_url: c.documento_url ?? undefined,
+        fecha_emision: c.fecha_emision
+          ? new Date(c.fecha_emision).toISOString().slice(0, 10)
+          : null,
+        estado_revision: c.estado_revision as TechnicianProfessionalProfile['certificados'][number]['estado_revision'],
+      })),
     };
   }
 

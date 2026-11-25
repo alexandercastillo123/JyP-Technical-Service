@@ -18,6 +18,7 @@ import {
   Layers,
   ShieldAlert,
   Home,
+  BadgeCheck,
 } from 'lucide-react';
 import { UserRole } from '../../domain/types';
 
@@ -60,7 +61,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
       {/* Nav sections based on role */}
       <div className="sidebar-nav">
         {/* SUCURSAL / BRANCH NAVIGATION */}
-        {(currentRole === 'branch' || currentRole === 'admin') && (
+        {currentRole === 'branch' && (
           <>
             <div className="nav-section-title">Operaciones de Sucursal</div>
             <div
@@ -172,7 +173,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
         )}
 
         {/* TECHNICIAN NAVIGATION */}
-        {(currentRole === 'technician' || currentRole === 'admin') && (
+        {currentRole === 'technician' && (
           <>
             <div className="nav-section-title">Terminal del Técnico</div>
             <div
@@ -181,6 +182,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
             >
               <LayoutDashboard size={18} />
               <span>Inicio & Métricas</span>
+            </div>
+            <div
+              className={`nav-item ${currentView === 'tech-profile' ? 'active' : ''}`}
+              onClick={() => onSelectView('tech-profile')}
+            >
+              <BadgeCheck size={18} />
+              <span>Mi Perfil Profesional</span>
             </div>
             <div
               className={`nav-item ${currentView === 'tech-marketplace' ? 'active' : ''}`}
@@ -203,7 +211,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
         )}
 
         {/* CLIENT NAVIGATION */}
-        {(currentRole === 'client' || currentRole === 'admin') && (
+        {currentRole === 'client' && (
           <>
             <div className="nav-section-title">Portal de Cliente</div>
             <div

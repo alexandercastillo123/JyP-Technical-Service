@@ -10,6 +10,7 @@ import {
   OrderStatus,
   CheckoutResult,
 } from './domain/types';
+import { isViewAllowedForRole } from './domain/navigation';
 import { Sidebar } from './presentation/components/Sidebar';
 import { Topbar } from './presentation/components/Topbar';
 import { AssignTechModal } from './presentation/components/AssignTechModal';
@@ -38,6 +39,7 @@ import { IncidentsReportsView } from './presentation/views/admin/IncidentsReport
 import { TechnicianPortalView } from './presentation/views/technician/TechnicianPortalView';
 import { TechnicianMarketplaceView } from './presentation/views/technician/TechnicianMarketplaceView';
 import { TechnicianHomeView } from './presentation/views/technician/TechnicianHomeView';
+import { TechnicianProfessionalProfileView } from './presentation/views/technician/TechnicianProfessionalProfileView';
 import { ClientHomeView } from './presentation/views/client/ClientHomeView';
 import { ClientBranchListView } from './presentation/views/client/ClientBranchListView';
 import { ClientRequestServiceView } from './presentation/views/client/ClientRequestServiceView';
@@ -195,6 +197,23 @@ export function App() {
 
   const currentUser = mockDb.currentUser as UserEntity;
   const currentRole = currentUser?.role ?? 'client';
+
+  // RF-06: el rol, no sólo el menú, decide qué vistas pueden abrirse.
+  const selectView = useCallback((view: string) => {
+    if (isViewAllowedForRole(view, currentRole)) setCurrentView(view);
+  }, [currentRole, setCurrentView]);
+
+  useEffect(() => {
+    if (!isAuthenticated) return;
+    if (!isViewAllowedForRole(currentView, currentRole)) {
+      setCurrentView(
+        currentRole === 'admin' ? 'admin-overview'
+          : currentRole === 'branch' ? 'branch-dashboard'
+            : currentRole === 'technician' ? 'tech-home'
+              : 'client-home',
+      );
+    }
+  }, [currentRole, currentView, isAuthenticated]);
 
   const currentBranch =
     mockDb.branches.find((b) => b.id === selectedBranchId) || mockDb.branches[0];
@@ -368,7 +387,7 @@ export function App() {
       <Sidebar
         currentRole={currentRole}
         currentView={currentView}
-        onSelectView={setCurrentView}
+        onSelectView={selectView}
         onLogout={handleLogout}
         counts={counts}
       />
@@ -384,7 +403,7 @@ export function App() {
           onSearch={(q) => console.log('Searching:', q)}
           theme={theme}
           onToggleTheme={handleToggleTheme}
-          onOpenProfile={() => setCurrentView('profile')}
+          onOpenProfile={() => selectView('profile')}
         />
 
         {/* Dynamic View Content */}
@@ -405,8 +424,8 @@ export function App() {
               requests={branchRequests}
               products={branchProducts}
               technicians={branchTechnicians}
-              onOpenDispatch={() => setCurrentView('live-dispatch')}
-              onOpenInventory={() => setCurrentView('inventory')}
+              onOpenDispatch={() => selectView('live-dispatch')}
+              onOpenInventory={() => selectView('inventory')}
               onSelectRequest={(req) => setSelectedRequestToAssign(req)}
             />
           )}
@@ -503,14 +522,24 @@ export function App() {
               )}
               incomingRequests={mockDb.getOpenMarketplaceRequests()}
               wallet={mockDb.wallets[currentUser.id] || Object.values(mockDb.wallets)[0]}
+              profile={mockDb.technicianProfile}
               isOnline={(mockDb.techStats[currentUser.id]?.activeStatus ?? 'online') === 'online'}
               onToggleAvailability={(val) => mockDb.toggleTechAvailability(currentUser.id, val)}
-              onNavigateToMarketplace={() => setCurrentView('tech-marketplace')}
-              onOpenChat={() => setCurrentView('chat-center')}
+              onNavigateToMarketplace={() => selectView('tech-marketplace')}
+              onNavigateToProfessionalProfile={() => selectView('tech-profile')}
+              onOpenChat={() => selectView('chat-center')}
               onUpdateJobStatus={handleUpdateStatus}
               onSendOffer={(requestId, price, message, isCounter) =>
                 mockDb.sendOffer(requestId, price, message, currentUser.id, isCounter)
               }
+            />
+          )}
+
+          {currentView === 'tech-profile' && (
+            <TechnicianProfessionalProfileView
+              profile={mockDb.technicianProfile}
+              wallet={mockDb.wallets[currentUser.id] || Object.values(mockDb.wallets)[0]}
+              onBack={() => selectView('tech-home')}
             />
           )}
 
@@ -523,7 +552,7 @@ export function App() {
               wallet={mockDb.wallets[currentUser.id] || Object.values(mockDb.wallets)[0]}
               isOnline={(mockDb.techStats[currentUser.id]?.activeStatus ?? 'online') === 'online'}
               onUpdateStatus={handleUpdateStatus}
-              onOpenChat={() => setCurrentView('chat-center')}
+              onOpenChat={() => selectView('chat-center')}
               onToggleAvailability={(val) => mockDb.toggleTechAvailability(currentUser.id, val)}
             />
           )}
@@ -553,10 +582,10 @@ export function App() {
               activeRequests={mockDb.serviceRequests}
               branches={mockDb.branches}
               recentOrders={mockDb.orders}
-              onNavigate={(view) => setCurrentView(view)}
+              onNavigate={(view) => selectView(view)}
               onSelectBranch={(branchId) => {
                 setSelectedBranchId(branchId);
-                setCurrentView('client-store');
+                selectView('client-store');
               }}
             />
           )}
@@ -569,9 +598,9 @@ export function App() {
               selectedBranchId={selectedBranchId}
               onSelectBranch={(branchId) => {
                 setSelectedBranchId(branchId);
-                setCurrentView('client-store');
+                selectView('client-store');
               }}
-              onGoHome={() => setCurrentView('client-home')}
+              onGoHome={() => selectView('client-home')}
             />
           )}
 
@@ -600,13 +629,13 @@ export function App() {
               onUpdateCart={(items) => handleUpdateBranchCart(selectedBranchId, items)}
               onCheckoutOrder={(orderData) => handleCheckoutOrder(orderData)}
               onRefreshOrder={handleRefreshOrder}
-              onBackToBranches={() => setCurrentView('client-branches')}
+              onBackToBranches={() => selectView('client-branches')}
               allBranchCarts={branchCarts}
               branches={mockDb.branches}
               onSelectOtherBranch={(branchId) => {
                 setSelectedBranchId(branchId);
               }}
-              onGoToOrders={() => setCurrentView('client-orders')}
+              onGoToOrders={() => selectView('client-orders')}
             />
           )}
 
@@ -614,7 +643,7 @@ export function App() {
             <ClientTrackingView
               requests={mockDb.serviceRequests}
               currentUserId={currentUser.id}
-              onOpenChat={() => setCurrentView('chat-center')}
+              onOpenChat={() => selectView('chat-center')}
               onAcceptOffer={(serviceId, offer) => mockDb.acceptOffer(serviceId, offer)}
               onCancelRequest={(serviceId) => void mockDb.cancelService(serviceId, 'Cancelado por el cliente desde la web')}
               onRateService={(serviceId, stars, comment, tagIds) => mockDb.rateService(serviceId, stars, comment, tagIds)}

@@ -22,6 +22,9 @@ import {
   ChatMessage,
   TechWallet,
   TechStats,
+  TechProfessionalProfile,
+  TechProfessionalCertificate,
+  TechProfessionalSpecialty,
 } from '../../domain/types';
 import { absoluteUrl } from './apiClient';
 
@@ -537,5 +540,74 @@ export function mapTechStats(j: any): TechStats {
     totalCompleted: num(j?.servicios_completados),
     onTimeRate: 98,
     activeStatus: 'online',
+  };
+}
+
+/** SPEC-QA-WEB-002 / RF-02: mapper del perfil profesional (sin valores inventados). */
+export function mapTechnicianProfessionalProfile(j: any): TechProfessionalProfile {
+  const estado = str(j?.verification_status).toUpperCase();
+  const rating = j?.rating === null || j?.rating === undefined || j?.rating === ''
+    ? null
+    : num(j?.rating);
+  const prestige = str(j?.academic_prestige);
+
+  const especialidades: TechProfessionalSpecialty[] = Array.isArray(j?.especialidades)
+    ? j.especialidades.map((e: any) => ({
+        especialidadId: str(e?.especialidad_id),
+        nombre: str(e?.nombre),
+        categoriaId: e?.categoria_id != null ? str(e.categoria_id) : undefined,
+        precioBase: num(e?.precio_base_tecnico),
+        tiempoEstimadoMinutos: num(e?.tiempo_estimado_minutos),
+        aniosExperiencia: num(e?.anios_experiencia),
+      }))
+    : [];
+
+  const certificados: TechProfessionalCertificate[] = Array.isArray(j?.certificados)
+    ? j.certificados.map((c: any) => {
+        const revision = str(c?.estado_revision).toUpperCase();
+        return {
+          id: str(c?.id),
+          titulo: str(c?.titulo),
+          institucion: str(c?.institucion),
+          nivelPrestigio: c?.nivel_prestigio ? str(c.nivel_prestigio) : undefined,
+          documentoUrl: absoluteUrl(c?.documento_url as string | undefined) || undefined,
+          fechaEmision: c?.fecha_emision ? str(c.fecha_emision) : undefined,
+          estadoRevision: (revision === 'APROBADO' || revision === 'RECHAZADO'
+            ? revision
+            : 'PENDIENTE') as TechProfessionalCertificate['estadoRevision'],
+        };
+      })
+    : [];
+
+  return {
+    tecnicoId: str(j?.tecnico_id),
+    usuarioId: str(j?.usuario_id),
+    fullName: str(j?.nombre_completo),
+    avatarUrl: absoluteUrl(j?.avatar_url as string | undefined) || undefined,
+    dniRuc: j?.documento_entidad ? str(j.documento_entidad) : undefined,
+    email: j?.correo ? str(j.correo) : undefined,
+    phone: j?.telefono ? str(j.telefono) : undefined,
+    district: j?.distrito ? str(j.distrito) : undefined,
+    verificationStatus: estado === 'APROBADO'
+      ? 'approved'
+      : estado === 'RECHAZADO'
+        ? 'rejected'
+        : 'pending',
+    tipoVinculo: j?.tipo_vinculo === 'EMPLEADO_SUCURSAL' || j?.tipo_vinculo === 'INDEPENDIENTE'
+      ? j.tipo_vinculo
+      : undefined,
+    branchId: j?.sucursal_id != null ? str(j.sucursal_id) : undefined,
+    branchName: j?.sucursal_nombre ? str(j.sucursal_nombre) : undefined,
+    academicPrestige: prestige ? mapPrestige(prestige) : undefined,
+    experienciaDescripcion: j?.experiencia_descripcion ? str(j.experiencia_descripcion) : undefined,
+    disponible: Boolean(j?.disponible),
+    radioCoberturaKm: num(j?.radio_cobertura_km),
+    rating,
+    reviewsCount: num(j?.total_calificaciones),
+    totalCompleted: num(j?.total_servicios_completados),
+    onTimeRate: j?.on_time_rate === null || j?.on_time_rate === undefined ? null : num(j.on_time_rate),
+    tasaAceptacion: j?.tasa_aceptacion === null || j?.tasa_aceptacion === undefined ? null : num(j.tasa_aceptacion),
+    especialidades,
+    certificados,
   };
 }

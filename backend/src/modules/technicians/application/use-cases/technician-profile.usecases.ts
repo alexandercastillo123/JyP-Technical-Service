@@ -1,7 +1,11 @@
 import bcrypt from 'bcryptjs';
 import { ITechnicianRepository } from '../../domain/interfaces/technician-repository.interface';
 import { UpsertTarifaDto, UploadCertificateDto, CreateInternalTechnicianDto, UpdateInternalTechnicianDto } from '../dtos/technician.dto';
-import { TarifaTecnico, TecnicoStats } from '../../domain/entities/technician.entity';
+import {
+  TarifaTecnico,
+  TecnicoStats,
+  TechnicianProfessionalProfile,
+} from '../../domain/entities/technician.entity';
 import { BadRequestError } from '@shared/domain/errors/http.error';
 import { fileUrl } from '@shared/presentation/middlewares/upload.middleware';
 
@@ -45,6 +49,14 @@ export class GetTechnicianStatsUseCase {
   constructor(private technicianRepository: ITechnicianRepository) {}
   async execute(usuarioId: number): Promise<TecnicoStats> {
     return this.technicianRepository.getStats(usuarioId);
+  }
+}
+
+/** SPEC-QA-WEB-002 / RF-01: perfil profesional del técnico autenticado. */
+export class GetProfessionalProfileUseCase {
+  constructor(private technicianRepository: ITechnicianRepository) {}
+  async execute(usuarioId: number): Promise<TechnicianProfessionalProfile> {
+    return this.technicianRepository.getProfessionalProfile(usuarioId);
   }
 }
 

@@ -15,6 +15,7 @@ import {
   UpsertTarifaUseCase,
   UploadCertificateUseCase,
   GetTechnicianStatsUseCase,
+  GetProfessionalProfileUseCase,
   CreateInternalTechnicianUseCase,
   GetBranchTeamUseCase,
   UpdateInternalTechnicianUseCase,
@@ -125,6 +126,11 @@ export const uploadCertificate = asyncHandler(async (req: AuthenticatedRequest, 
 export const getStats = asyncHandler(async (req: AuthenticatedRequest, res: Response) => {
   const stats = await new GetTechnicianStatsUseCase(technicianRepository).execute(req.user!.id);
   res.json(stats);
+});
+
+export const getProfessionalProfile = asyncHandler(async (req: AuthenticatedRequest, res: Response) => {
+  const profile = await new GetProfessionalProfileUseCase(technicianRepository).execute(req.user!.id);
+  res.json(profile);
 });
 
 export const createInternalTechnician = asyncHandler(async (req: AuthenticatedRequest, res: Response) => {

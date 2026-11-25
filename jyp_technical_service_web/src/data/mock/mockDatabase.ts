@@ -18,6 +18,7 @@ import {
   OrderStatus,
   TechWallet,
   TechStats,
+  TechProfessionalProfile,
   ChatMessage,
   ChatConversation,
   SavedLocation,
@@ -53,6 +54,8 @@ class AppStore {
   public orders: Order[] = [];
   public wallets: Record<string, TechWallet> = {};
   public techStats: Record<string, TechStats> = {};
+  /** Perfil profesional del técnico autenticado (SPEC-QA-WEB-002 / RF-02). */
+  public technicianProfile: TechProfessionalProfile | null = null;
   public conversations: ChatConversation[] = [];
   public messages: Record<string, ChatMessage[]> = {};
   public adminCancellations: any[] = [];
@@ -451,6 +454,21 @@ class AppStore {
       this.techStats = { [this.currentUser!.id]: m.mapTechStats(stats) };
     } catch {
       /* sin billetera */
+    }
+    // RF-02.4: si falla, se informa pero no bloquea el resto de la sesión.
+    await this.loadTechnicianProfile();
+  }
+
+  /** Carga el perfil profesional del técnico autenticado (GET /technicians/profile). */
+  public async loadTechnicianProfile(): Promise<void> {
+    if (this.currentUser?.role !== 'technician') return;
+    try {
+      const profile = await api.get<any>('/technicians/profile');
+      this.technicianProfile = m.mapTechnicianProfessionalProfile(profile);
+      this.notify();
+    } catch (error) {
+      this.technicianProfile = null;
+      this.reportarErrorMutacion('No se pudo cargar el perfil profesional', error);
     }
   }
 

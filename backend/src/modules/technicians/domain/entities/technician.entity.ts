@@ -83,3 +83,49 @@ export interface TecnicoStats {
   saldo_billetera: number;
   ganancias_totales: number;
 }
+
+/** Perfil profesional del técnico autenticado (SPEC-QA-WEB-002, RF-01). */
+export interface TechnicianProfessionalSpecialty {
+  especialidad_id: number;
+  nombre: string;
+  categoria_id?: number;
+  precio_base_tecnico: number;
+  tiempo_estimado_minutos: number;
+  anios_experiencia: number;
+}
+
+export interface TechnicianProfessionalCertificate {
+  id: number;
+  titulo: string;
+  institucion: string;
+  nivel_prestigio?: string;
+  documento_url?: string;
+  fecha_emision?: string | null;
+  estado_revision: 'PENDIENTE' | 'APROBADO' | 'RECHAZADO';
+}
+
+export interface TechnicianProfessionalProfile {
+  tecnico_id: number;
+  usuario_id: number;
+  nombre_completo: string;
+  avatar_url?: string | null;
+  documento_entidad?: string | null;
+  correo?: string | null;
+  telefono?: string | null;
+  distrito?: string | null;
+  verification_status: 'PENDIENTE' | 'APROBADO' | 'RECHAZADO';
+  tipo_vinculo?: 'INDEPENDIENTE' | 'EMPLEADO_SUCURSAL' | null;
+  sucursal_id?: number | null;
+  sucursal_nombre?: string | null;
+  academic_prestige?: string | null;
+  experiencia_descripcion?: string | null;
+  disponible: boolean;
+  radio_cobertura_km: number;
+  rating: number | null;
+  total_calificaciones: number;
+  total_servicios_completados: number;
+  on_time_rate: number | null;
+  tasa_aceptacion: number | null;
+  especialidades: TechnicianProfessionalSpecialty[];
+  certificados: TechnicianProfessionalCertificate[];
+}

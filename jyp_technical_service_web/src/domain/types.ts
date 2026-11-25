@@ -282,6 +282,52 @@ export interface TechStats {
   activeStatus: 'online' | 'busy' | 'offline';
 }
 
+/** Perfil profesional del técnico autenticado (SPEC-QA-WEB-002, RF-02). */
+export interface TechProfessionalSpecialty {
+  especialidadId: string;
+  nombre: string;
+  categoriaId?: string;
+  precioBase: number;
+  tiempoEstimadoMinutos: number;
+  aniosExperiencia: number;
+}
+
+export interface TechProfessionalCertificate {
+  id: string;
+  titulo: string;
+  institucion: string;
+  nivelPrestigio?: string;
+  documentoUrl?: string;
+  fechaEmision?: string;
+  estadoRevision: 'PENDIENTE' | 'APROBADO' | 'RECHAZADO';
+}
+
+export interface TechProfessionalProfile {
+  tecnicoId: string;
+  usuarioId: string;
+  fullName: string;
+  avatarUrl?: string;
+  dniRuc?: string;
+  email?: string;
+  phone?: string;
+  district?: string;
+  verificationStatus: 'pending' | 'approved' | 'rejected';
+  tipoVinculo?: 'INDEPENDIENTE' | 'EMPLEADO_SUCURSAL';
+  branchId?: string;
+  branchName?: string;
+  academicPrestige?: AcademicPrestige;
+  experienciaDescripcion?: string;
+  disponible: boolean;
+  radioCoberturaKm: number;
+  rating: number | null;
+  reviewsCount: number;
+  totalCompleted: number;
+  onTimeRate: number | null;
+  tasaAceptacion: number | null;
+  especialidades: TechProfessionalSpecialty[];
+  certificados: TechProfessionalCertificate[];
+}
+
 export interface ChatMessage {
   id: string;
   conversationId: string;

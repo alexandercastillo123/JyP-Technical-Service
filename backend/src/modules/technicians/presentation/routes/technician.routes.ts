@@ -11,6 +11,7 @@ import {
   upsertTarifa,
   uploadCertificate,
   getStats,
+  getProfessionalProfile,
   createInternalTechnician,
   getBranchTeam,
   assignInternalTechnician,
@@ -114,6 +115,24 @@ router.post('/certificates', requireAuth, requireRole('tecnico'), uploadCertific
  *     security: [{ bearerAuth: [] }]
  */
 router.get('/stats', requireAuth, requireRole('tecnico'), getStats);
+
+/**
+ * @openapi
+ * /api/technicians/profile:
+ *   get:
+ *     summary: Perfil profesional del técnico autenticado
+ *     description: Datos profesionales agregados (especialidades, certificados y métricas) para la cabecera y el perfil profesional de la web.
+ *     tags: [Técnicos]
+ *     security: [{ bearerAuth: [] }]
+ *     responses:
+ *       200:
+ *         description: Perfil profesional del técnico
+ *       401:
+ *         description: Token requerido
+ *       403:
+ *         description: Rol no técnico o usuario sin perfil de técnico
+ */
+router.get('/profile', requireAuth, requireRole('tecnico'), getProfessionalProfile);
 
 /**
  * @openapi

@@ -8,13 +8,22 @@ import {
   MapPin,
   Phone,
   MessageSquare,
-  TrendingUp,
   Radio,
   Send,
   AlertCircle,
   Laptop,
+  UserRound,
 } from 'lucide-react';
-import { ServiceRequest, TechWallet, ServiceStatus, UserEntity } from '../../../domain/types';
+import {
+  ServiceRequest,
+  TechWallet,
+  ServiceStatus,
+  UserEntity,
+  TechProfessionalProfile,
+} from '../../../domain/types';
+
+/** Fecha local de la jornada (se calcula una vez por carga de la vista). */
+const TODAY = new Date().toISOString().slice(0, 10);
 
 interface TechnicianHomeViewProps {
   currentUser: UserEntity;
@@ -22,9 +31,11 @@ interface TechnicianHomeViewProps {
   completedJobs: ServiceRequest[];
   incomingRequests: ServiceRequest[];
   wallet?: TechWallet;
+  profile?: TechProfessionalProfile | null;
   isOnline: boolean;
   onToggleAvailability: (val: boolean) => void;
   onNavigateToMarketplace: () => void;
+  onNavigateToProfessionalProfile: () => void;
   onOpenChat: (jobId: string) => void;
   onUpdateJobStatus: (requestId: string, status: ServiceStatus) => void;
   onSendOffer: (requestId: string, price: number, message: string, isCounter: boolean) => void;
@@ -36,14 +47,45 @@ export const TechnicianHomeView: React.FC<TechnicianHomeViewProps> = ({
   completedJobs,
   incomingRequests,
   wallet,
+  profile,
   isOnline,
   onToggleAvailability,
   onNavigateToMarketplace,
+  onNavigateToProfessionalProfile,
   onOpenChat,
   onUpdateJobStatus,
   onSendOffer,
 }) => {
   const currentJob = activeJobs[0];
+
+  // RF-03: la cabecera y los KPIs se derivan del perfil profesional autenticado.
+  const verificationLabel =
+    profile?.verificationStatus === 'approved' ? 'TÉCNICO VERIFICADO'
+      : profile?.verificationStatus === 'rejected' ? 'VERIFICACIÓN RECHAZADA'
+        : profile?.verificationStatus === 'pending' ? 'VERIFICACIÓN PENDIENTE' : null;
+  const baseLabel = profile
+    ? profile.tipoVinculo === 'INDEPENDIENTE'
+      ? 'Técnico independiente'
+      : profile.branchName || 'Sin sucursal asignada'
+    : 'Sin información';
+  const specialtyLabel = profile?.especialidades.length
+    ? profile.especialidades.map((e) => e.nombre).join(', ')
+    : 'Sin especialidades registradas';
+  const todayEarnings = wallet
+    ? wallet.transactions
+        .filter((t) => t.type === 'earning' && t.date.slice(0, 10) === TODAY)
+        .reduce((sum, t) => sum + t.amount, 0)
+    : 0;
+  const balanceLabel = wallet ? `S/. ${wallet.balance.toFixed(2)}` : '—';
+  const totalEarnedLabel = wallet ? `S/. ${wallet.totalEarned.toFixed(2)}` : '—';
+  const ratingLabel = profile?.rating != null ? `${profile.rating.toFixed(2)} ★` : 'Sin valoraciones';
+  const reviewsLabel = profile && profile.reviewsCount > 0
+    ? `Basado en ${profile.reviewsCount} valoraciones verificadas`
+    : 'Sin valoraciones registradas';
+  const completedLabel = profile ? profile.totalCompleted : '—';
+  const onTimeLabel = profile?.onTimeRate != null
+    ? `✓ ${profile.onTimeRate.toFixed(1)}% Tasa de cumplimiento`
+    : '—';
 
   // Quick offer modal state
   const [offerModal, setOfferModal] = useState<{ req: ServiceRequest; isCounter: boolean } | null>(null);
@@ -126,19 +168,28 @@ export const TechnicianHomeView: React.FC<TechnicianHomeViewProps> = ({
           />
           <div>
             <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-              <h2 style={{ fontSize: '20px', fontWeight: 800 }}>¡Hola, {currentUser.fullName}! 👋</h2>
-              <span className="chip chip-normal" style={{ fontSize: '11px', fontWeight: 700 }}>
-                TÉCNICO VERIFICADO
-              </span>
+              <h2 style={{ fontSize: '20px', fontWeight: 800 }}>¡Hola, {profile?.fullName || currentUser.fullName}! 👋</h2>
+              {verificationLabel && (
+                <span className="chip chip-normal" style={{ fontSize: '11px', fontWeight: 700 }}>
+                  {verificationLabel}
+                </span>
+              )}
             </div>
             <p style={{ color: 'var(--text-secondary)', fontSize: '13px', marginTop: '4px' }}>
-              Base: <strong>Sucursal Miraflores</strong> • Especialidad: Hardware, Redes & Servidores • DNI: {currentUser.dniRuc}
+              Base: <strong>{baseLabel}</strong> • Especialidad: {specialtyLabel} • DNI: {profile?.dniRuc || currentUser.dniRuc || '—'}
             </p>
           </div>
         </div>
 
-        {/* Switch de disponibilidad */}
+        {/* Switch de disponibilidad y acceso al perfil profesional */}
         <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+          <button
+            className="btn btn-secondary btn-sm"
+            onClick={onNavigateToProfessionalProfile}
+            title="Ver mi perfil profesional"
+          >
+            <UserRound size={14} /> Mi Perfil Profesional
+          </button>
           <div style={{ textAlign: 'right' }}>
             <div style={{ fontSize: '11px', color: 'var(--text-muted)', textTransform: 'uppercase', fontWeight: 700 }}>
               ESTADO OPERATIVO
@@ -157,7 +208,7 @@ export const TechnicianHomeView: React.FC<TechnicianHomeViewProps> = ({
         </div>
       </div>
 
-      {/* ─── 2. KPIs del Técnico ─────────────────────────────────────────────── */}
+      {/* ─── 2. KPIs del Técnico (datos reales, SPEC-QA-WEB-002) ─────────────── */}
       <div className="kpi-grid">
         <div className="kpi-card kpi-accent">
           <div className="kpi-header">
@@ -166,9 +217,9 @@ export const TechnicianHomeView: React.FC<TechnicianHomeViewProps> = ({
               <DollarSign size={18} color="var(--primary)" />
             </div>
           </div>
-          <div className="kpi-value">S/. 185.00</div>
+          <div className="kpi-value">S/. {todayEarnings.toFixed(2)}</div>
           <div className="kpi-trend">
-            <TrendingUp size={14} /> +18% vs jornada anterior
+            {todayEarnings > 0 ? 'Ingresos registrados hoy' : 'Sin ingresos registrados hoy'}
           </div>
         </div>
 
@@ -179,7 +230,7 @@ export const TechnicianHomeView: React.FC<TechnicianHomeViewProps> = ({
               <DollarSign size={18} color="var(--info)" />
             </div>
           </div>
-          <div className="kpi-value">S/. {wallet?.balance.toFixed(2) || '485.50'}</div>
+          <div className="kpi-value">{balanceLabel}</div>
           <div style={{ fontSize: '12px', color: 'var(--text-secondary)', fontWeight: 500 }}>
             Listo para transferencia bancaria
           </div>
@@ -192,9 +243,9 @@ export const TechnicianHomeView: React.FC<TechnicianHomeViewProps> = ({
               <Star size={18} color="var(--warning)" fill="var(--warning)" />
             </div>
           </div>
-          <div className="kpi-value">4.92 ★</div>
+          <div className="kpi-value">{ratingLabel}</div>
           <div style={{ fontSize: '12px', color: 'var(--text-secondary)', fontWeight: 500 }}>
-            Basado en 98 valoraciones verificadas
+            {reviewsLabel}
           </div>
         </div>
 
@@ -205,9 +256,9 @@ export const TechnicianHomeView: React.FC<TechnicianHomeViewProps> = ({
               <CheckCircle2 size={18} color="var(--success)" />
             </div>
           </div>
-          <div className="kpi-value">{completedJobs.length + 42}</div>
+          <div className="kpi-value">{completedLabel}</div>
           <div style={{ fontSize: '12px', color: 'var(--success)', fontWeight: 600 }}>
-            ✓ 98.4% Tasa de cumplimiento
+            {onTimeLabel}
           </div>
         </div>
       </div>
@@ -364,9 +415,6 @@ export const TechnicianHomeView: React.FC<TechnicianHomeViewProps> = ({
                     <div style={{ fontWeight: 800, color: 'var(--success)', fontFamily: 'var(--font-mono)' }}>
                       +S/. {(job.finalPrice || job.estimatedPrice).toFixed(2)}
                     </div>
-                    <div style={{ fontSize: '11px', color: 'var(--warning)', fontWeight: 600 }}>
-                      ★★★★★ (5.0)
-                    </div>
                   </div>
                 </div>
               ))}
@@ -468,10 +516,10 @@ export const TechnicianHomeView: React.FC<TechnicianHomeViewProps> = ({
                 Saldo Disponible para Retiro
               </div>
               <div style={{ fontSize: '30px', fontWeight: 900, color: 'var(--primary)', fontFamily: 'var(--font-mono)', margin: '4px 0' }}>
-                S/. {wallet?.balance.toFixed(2) || '485.50'}
+                {balanceLabel}
               </div>
               <div style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>
-                Total Ganado Acumulado: S/. {wallet?.totalEarned.toFixed(2) || '4,210.00'}
+                Total Ganado Acumulado: {totalEarnedLabel}
               </div>
             </div>
 

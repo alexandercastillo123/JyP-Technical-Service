@@ -1,4 +1,10 @@
-import { OfertaTecnico, TecnicoConDetalle, TarifaTecnico, TecnicoStats } from '../entities/technician.entity';
+import {
+  OfertaTecnico,
+  TecnicoConDetalle,
+  TarifaTecnico,
+  TecnicoStats,
+  TechnicianProfessionalProfile,
+} from '../entities/technician.entity';
 
 export interface SendOfferData {
   ofertado_por_tipo: 'TECNICO_INDEPENDIENTE' | 'SUCURSAL';
@@ -41,6 +47,7 @@ export interface ITechnicianRepository {
   upsertTarifa(usuario_id: number, data: Omit<TarifaTecnico, 'id' | 'tecnico_id' | 'activo' | 'especialidad_nombre' | 'categoria_id'>): Promise<TarifaTecnico>;
   addCertificate(usuario_id: number, data: { titulo: string; institucion: string; nivel_prestigio: string; documento_url: string; fecha_emision?: string }): Promise<{ id: number }>;
   getStats(usuario_id: number): Promise<TecnicoStats>;
+  getProfessionalProfile(usuario_id: number): Promise<TechnicianProfessionalProfile>;
   createInternalTechnician(sucursalUsuarioId: number, data: {
     nombre_completo: string; correo: string; clave: string; telefono: string;
     documento_entidad: string; nivel_prestigio_academico: string; explicacion_experiencia?: string;

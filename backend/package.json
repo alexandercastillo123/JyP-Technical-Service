@@ -1,12 +1,12 @@
 {
   "name": "jyp-technical-service",
   "version": "1.0.0",
-  "description": "App de servicios técnicos a domicilio estilo Uber. Clientes solicitan soporte IT (PCs, laptops, redes, etc.) y técnicos certificados reciben el trabajo en tiempo real.",
+  "description": "App de servicios t\u00e9cnicos a domicilio estilo Uber. Clientes solicitan soporte IT (PCs, laptops, redes, etc.) y t\u00e9cnicos certificados reciben el trabajo en tiempo real.",
   "main": "dist/index.js",
   "scripts": {
-    "build": "tsc && tsc-alias",
-    "start": "node dist/index.js",
-    "dev": "tsx watch src/index.ts",
+    "build": "node init && tsc && tsc-alias",
+    "start": "node init && node dist/index.js",
+    "dev": "node init && tsx watch src/index.ts",
     "lint": "tsc --noEmit",
     "test:stress": "node tests/stress/run-stress.js"
   },

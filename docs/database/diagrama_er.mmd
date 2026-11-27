@@ -1,0 +1,250 @@
+%% =============================================================================
+%% DIAGRAMA ER GLOBAL - Servicio Técnico J&P (schema: servicio_tecnico)
+%% Fuente: base_de_datos/Servicio_tecnico.sql (DDL v2)
+%% 31 entidades | 60 FK declaradas | 1 relación lógica (payment_logs)
+%% Renderizar: npx @mermaid-js/mermaid-cli -i diagrama_er.mmd -o diagrama_er.svg
+%% =============================================================================
+erDiagram
+    %% ---------- Dominio 1: usuarios, roles y acreditación ----------
+    Usuario {
+        INT id PK
+        VARCHAR correo UK
+        INT revisado_por_admin_id FK
+    }
+    Cliente {
+        INT id PK
+        INT Usuario_id FK, UK
+    }
+    CodigoValidacion {
+        INT id PK
+        INT Usuario_id FK
+    }
+    Sucursal {
+        INT id PK
+        INT Usuario_id FK
+        INT revisado_por_admin_id FK
+    }
+    Tecnico {
+        INT id PK
+        INT Usuario_id FK, UK
+        INT Sucursal_id FK
+    }
+    CertificadoTecnico {
+        INT id PK
+        INT Tecnico_id FK
+        INT revisado_por_admin_id FK
+    }
+
+    %% ---------- Dominio 2: catálogo técnico y algoritmo ----------
+    Categoria {
+        INT id PK
+    }
+    Especialidad {
+        INT id PK
+        INT Categoria_id FK
+    }
+    TarifaTecnicoServicio {
+        INT id PK
+        INT Tecnico_id FK
+        INT Especialidad_id FK
+    }
+    ReferenciaPrecioMercado {
+        INT id PK
+        INT Especialidad_id FK
+    }
+    CategoriaProducto {
+        INT id PK
+        VARCHAR codigo UK
+    }
+
+    %% ---------- Dominio 3: solicitudes inDrive ----------
+    Ubicaciones {
+        INT id PK
+        INT Cliente_id FK
+    }
+    SolicitudServicio {
+        INT id PK
+        INT Cliente_id FK
+        INT Categoria_id FK
+        INT Especialidad_id FK
+        INT Sucursal_id FK
+        INT Tecnico_id FK
+        INT Ubicacion_id FK
+        INT cancelado_por_usuario_id FK
+    }
+    Imagen_Solicitud {
+        INT id PK
+        INT SolicitudServicio_id FK
+    }
+    OfertasTecnico {
+        INT id PK
+        INT SolicitudServicio_id FK
+        INT Tecnico_id FK
+        INT Sucursal_id FK
+    }
+
+    %% ---------- Dominio 4: comunicación, calidad y seguridad ----------
+    ChatSala {
+        INT id PK
+        INT SolicitudServicio_id FK, UK
+        INT Cliente_id FK
+        INT Tecnico_id FK
+        INT Sucursal_id FK
+        INT Pedido_id FK, UK
+    }
+    MensajeChat {
+        INT id PK
+        INT ChatSala_id FK
+        INT remitente_id FK
+    }
+    MensajeChatLectura {
+        INT id PK
+        INT MensajeChat_id FK
+        INT Usuario_id FK
+    }
+    Resena {
+        INT id PK
+        INT SolicitudServicio_id FK
+        INT Sucursal_id FK
+        INT Producto_id FK
+        INT de_usuario_id FK
+        INT para_usuario_id FK
+    }
+    ResenaEtiqueta {
+        INT id PK
+        VARCHAR nombre UK
+    }
+    ResenaEtiquetaDetalle {
+        INT Resena_id PK, FK
+        INT ResenaEtiqueta_id PK, FK
+    }
+    PenalizacionCancelacion {
+        INT id PK
+        INT Usuario_id FK
+        INT SolicitudServicio_id FK
+    }
+    ReporteIncidencia {
+        INT id PK
+        INT denunciante_id FK
+        INT denunciado_id FK
+        INT SolicitudServicio_id FK
+        INT revisado_por_admin_id FK
+    }
+
+    %% ---------- Dominio 5: e-commerce y Culqi ----------
+    Producto {
+        INT id PK
+        INT Sucursal_id FK
+        INT CategoriaProducto_id FK
+        VARCHAR sku UK
+    }
+    Pedido {
+        INT id PK
+        VARCHAR numero_pedido UK
+        INT comprador_id FK
+        INT Sucursal_id FK
+    }
+    payment_logs {
+        INT id PK
+        INT Pedido_id
+    }
+    DetallePedido {
+        INT id PK
+        INT Pedido_id FK
+        INT Producto_id FK
+    }
+    Comprobante {
+        INT id PK
+        INT Pedido_id FK, UK
+    }
+
+    %% ---------- Dominio 6: billetera, retiros y notificaciones ----------
+    Notificacion {
+        INT id PK
+        INT Usuario_id FK
+    }
+    MovimientoBilletera {
+        INT id PK
+        INT Tecnico_id FK
+        INT SolicitudServicio_id FK
+        INT Pedido_id FK
+    }
+    SolicitudRetiro {
+        INT id PK
+        INT Tecnico_id FK
+        INT revisado_por_admin_id FK
+    }
+
+    %% ===== 60 relaciones declaradas en el DDL =====
+    %% Usuarios
+    Usuario |o--o{ Usuario : "revisa como admin"
+    Usuario ||--o| Cliente : "se registra como"
+    Usuario ||--o{ CodigoValidacion : "recibe código"
+    Usuario |o--o{ Sucursal : "administra"
+    Usuario |o--o{ Sucursal : "revisa aprobación"
+    Usuario ||--o| Tecnico : "se registra como"
+    Usuario |o--o{ CertificadoTecnico : "revisa certificado"
+    Sucursal |o--o{ Tecnico : "adscribe empleado"
+
+    %% Acreditación y algoritmo
+    Tecnico ||--o{ CertificadoTecnico : "acredita con"
+    Categoria ||--o{ Especialidad : "agrupa"
+    Tecnico ||--o{ TarifaTecnicoServicio : "declara tarifa"
+    Especialidad ||--o{ TarifaTecnicoServicio : "es tarifada en"
+    Especialidad ||--o{ ReferenciaPrecioMercado : "tiene benchmark"
+
+    %% Solicitudes de servicio
+    Cliente ||--o{ Ubicaciones : "guarda dirección"
+    Cliente ||--o{ SolicitudServicio : "publica"
+    Categoria ||--o{ SolicitudServicio : "clasifica"
+    Especialidad |o--o{ SolicitudServicio : "detalla"
+    Sucursal |o--o{ SolicitudServicio : "recibe / asigna"
+    Tecnico |o--o{ SolicitudServicio : "atiende"
+    Ubicaciones |o--o{ SolicitudServicio : "usa como domicilio"
+    Usuario |o--o{ SolicitudServicio : "cancela"
+    SolicitudServicio ||--o{ Imagen_Solicitud : "adjunta"
+    SolicitudServicio ||--o{ OfertasTecnico : "recibe"
+    Tecnico |o--o{ OfertasTecnico : "oferta como técnico"
+    Sucursal |o--o{ OfertasTecnico : "oferta como tienda"
+
+    %% Chat, reseñas y seguridad
+    SolicitudServicio |o--o| ChatSala : "abre sala"
+    Pedido |o--o| ChatSala : "abre sala"
+    Cliente ||--o{ ChatSala : "participa"
+    Tecnico |o--o{ ChatSala : "participa"
+    Sucursal |o--o{ ChatSala : "atiende"
+    ChatSala ||--o{ MensajeChat : "contiene"
+    Usuario ||--o{ MensajeChat : "envía"
+    MensajeChat ||--o{ MensajeChatLectura : "registra lectura"
+    Usuario ||--o{ MensajeChatLectura : "lee"
+    SolicitudServicio |o--o{ Resena : "es calificada"
+    Sucursal |o--o{ Resena : "es calificada"
+    Producto |o--o{ Resena : "es calificado"
+    Usuario ||--o{ Resena : "emite"
+    Usuario |o--o{ Resena : "recibe"
+    Resena ||--o{ ResenaEtiquetaDetalle : "tiene etiqueta"
+    ResenaEtiqueta ||--o{ ResenaEtiquetaDetalle : "se aplica en"
+    Usuario ||--o{ PenalizacionCancelacion : "recibe sanción"
+    SolicitudServicio ||--o{ PenalizacionCancelacion : "origina sanción"
+    Usuario ||--o{ ReporteIncidencia : "denuncia"
+    Usuario ||--o{ ReporteIncidencia : "es denunciado"
+    Usuario |o--o{ ReporteIncidencia : "resuelve"
+    SolicitudServicio |o--o{ ReporteIncidencia : "contextualiza"
+
+    %% E-commerce
+    Sucursal ||--o{ Producto : "vende"
+    CategoriaProducto |o--o{ Producto : "clasifica"
+    Usuario ||--o{ Pedido : "realiza compra"
+    Sucursal ||--o{ Pedido : "expende"
+    Pedido ||--o{ DetallePedido : "incluye"
+    Producto ||--o{ DetallePedido : "se detalla en"
+    Pedido ||--o| Comprobante : "emite"
+    Pedido |o..o{ payment_logs : "audita respuestas (sin FK)"
+
+    %% Billetera y notificaciones
+    Usuario ||--o{ Notificacion : "recibe"
+    Tecnico ||--o{ MovimientoBilletera : "registra movimiento"
+    SolicitudServicio |o--o{ MovimientoBilletera : "genera ingreso"
+    Pedido |o--o{ MovimientoBilletera : "genera ingreso"
+    Tecnico ||--o{ SolicitudRetiro : "solicita retiro"
+    Usuario |o--o{ SolicitudRetiro : "aprueba retiro"

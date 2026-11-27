@@ -109,6 +109,8 @@ CREATE TABLE IF NOT EXISTS `servicio_tecnico`.`CodigoValidacion` (
     ON UPDATE CASCADE
 ) ENGINE = InnoDB DEFAULT CHARACTER SET = utf8mb4;
 
+-- SELECT * FROM CodigoValidacion;
+
 -- =============================================================================
 -- 4. TABLA: Sucursal (Tiendas Físicas: J&P y Externas)
 -- =============================================================================

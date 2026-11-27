@@ -2,9 +2,6 @@
 node_modules/
 
 # Secretos - nunca versionar
-.env
-.env.*
-.env.local
 !.env.example
 
 # Artefactos del gusano (incidente de seguridad nov-2026) - nunca versionar

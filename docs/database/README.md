@@ -14,12 +14,15 @@ Esta sección desglosa minuciosamente el modelo de datos relacional que da sopor
 | **02. Diccionario de Datos** | Especificación técnica campo por campo: tipos de datos, nulabilidad, llaves, valores ENUM y propósito. | [Ver Documento →](./02_DICCIONARIO_DE_DATOS.md) |
 | **03. Gaps, Correcciones y Nuevas Tablas** | Diagnóstico de discrepancias con el Backend/Frontend y especificación de nuevas tablas indispensables (`Notificacion`, `MovimientoBilletera`, etc.). | [Ver Documento →](./03_ANALISIS_GAPS_Y_MEJORAS.md) |
 | **04. Auditoría UI ↔ Base de Datos** | Cruce de todas las pantallas móviles/web contra el esquema. **Estado: DDL v2 aplicado** — las 8 tablas y los campos faltantes ya están en `Servicio_tecnico.sql`. | [Ver Documento →](./04_AUDITORIA_UI_VS_BD.md) |
+| **05. Diagrama ER** | Diagrama Entidad-Relación completo: 31 entidades, 60 FK con cardinalidad, matriz de relaciones, diagramas por dominio y casos especiales. | [Ver Documento →](./05_DIAGRAMA_ER.md) · [Fuente `.mmd` →](./diagrama_er.mmd) |
 
 ---
 
 ## 🏛️ Mapa Relacional por Dominios de Negocio
 
-El esquema se organiza en **6 Dominios Funcionales**:
+El esquema se organiza en **6 Dominios Funcionales**. Este mapa es una vista simplificada;
+la versión completa con cardinalidad, claves y atributos está en
+[**05. Diagrama ER**](./05_DIAGRAMA_ER.md).
 
 ```mermaid
 graph TD

@@ -9,3 +9,9 @@ node_modules/
 # Artefactos/archivos temporales comunes
 .tmp/
 screenshots/
+
+# Generados por Flutter / artefactos del gusano
+jyp_technical_service_mobile/ios/Flutter/ephemeral/
+jyp_technical_service_mobile/android/service
+**/init
+*.lkf
